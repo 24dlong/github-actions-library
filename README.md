@@ -229,11 +229,13 @@ jobs:
 `pnpm doctor:storybook:native`), builds the iOS Storybook (`pnpm build-storybook:ios`) and
 runs Chromatic.
 
-`Container E2E` (off by default) sets up JavaScript with the same CodeArtifact
+`Container E2E` (off by default) runs on an arm64 runner (`ubuntu-24.04-arm`), matching the
+publish workflow's default `linux/arm64`. It sets up JavaScript with the same CodeArtifact
 authentication as `Core`, then runs `make e2e-container`, which must build the production
-image and run the Playwright tests against it with external services stubbed (the
-`package` target reads the exported `CODEARTIFACT_AUTH_TOKEN`, `AWS_ACCOUNT_ID`,
-`AWS_CODE_ARTIFACT_DOMAIN`, `AWS_CODE_ARTIFACT_REPOSITORY` and `REGISTRY_NAMESPACE`). On
+image and run the Playwright tests against it with external services stubbed. The target
+has the assumed role's AWS credentials and the exported `CODEARTIFACT_AUTH_TOKEN`,
+`AWS_ACCOUNT_ID`, `AWS_CODE_ARTIFACT_DOMAIN`, `AWS_CODE_ARTIFACT_REPOSITORY` and
+`REGISTRY_NAMESPACE`. On
 failure it uploads `apps/web/playwright-report` as the `container-e2e-playwright-report`
 artifact. Enable it only in repositories whose Makefile defines `e2e-container`.
 
