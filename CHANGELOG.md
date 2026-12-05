@@ -1,3 +1,11 @@
+## 7.10.1 (2026-12-05)
+
+
+- fix: run the container E2E job on arm64 (#127)
+- Run Container E2E on ubuntu-24.04-arm so the image under test has the same
+architecture javascript-application-publish.yml publishes by default.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.10.0 (2026-12-05)
 
 
