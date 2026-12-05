@@ -5,7 +5,8 @@
 # `Visual Tests` runs when `visual-tests` is true (also pass
 # `chromatic-project-token`). `Container E2E` runs when `container-e2e` is true
 # (the caller's `make e2e-container` builds the production image and runs
-# Playwright against it; needs Docker, which ubuntu-latest has).
+# Playwright against it). It runs on an arm64 runner, so the image is built for
+# the same architecture javascript-application-publish.yml publishes by default.
 #
 # Callers name their job `Quality Gate` so the reported checks are
 # `Quality Gate / Core`, `Quality Gate / Expo`, `Quality Gate / Visual Tests`
@@ -103,7 +104,7 @@ jobs:
   container-e2e:
     name: Container E2E
     if: inputs.container-e2e
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       id-token: write
