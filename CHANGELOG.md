@@ -1,3 +1,14 @@
+## 7.10.0 (2026-12-05)
+
+
+- feat: add optional container E2E job to the JavaScript pull request workflow (#124)
+- Add a `container-e2e` input (default false) to javascript-pull-request.yml.
+When true, a `Container E2E` job (reported as `Quality Gate / Container E2E`)
+sets up JavaScript with the same CodeArtifact authentication as `Core` and runs
+the caller's `make e2e-container`, uploading the Playwright report on failure.
+The job body is the new actions/javascript/container-e2e composite action.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.9.3 (2026-12-01)
 
 
