@@ -1,3 +1,18 @@
+## 7.11.0 (2026-12-06)
+
+
+- feat: add post-deploy E2E gate workflow for JavaScript applications (#128)
+- * feat: add post-deploy E2E gate workflow for JavaScript applications
+- Adds actions/javascript/deployed-e2e and javascript-deployed-e2e.yml. After a
+GitOps apply it checks out the application at v<image_tag>, runs
+make e2e-deployed against the live site, and on a failed test run opens a
+rollback pull request through tfvars-bump-pr.
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- * fix: leave browser installation to the make e2e-deployed target
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.10.1 (2026-12-05)
 
 
