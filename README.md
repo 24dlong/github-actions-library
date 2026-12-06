@@ -273,8 +273,8 @@ CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<e
 Environment, and the GitHub App must be installed on both repositories (contents read on
 the application; contents and pull request write on the caller).
 
-`make e2e-deployed` receives `BASE_URL`, `E2E_USERNAME` and `E2E_PASSWORD` and needs
-Chromium (`pnpm setup:playwright` is run for it). If the tests fail, the job fails with a
+`make e2e-deployed` receives `BASE_URL`, `E2E_USERNAME` and `E2E_PASSWORD` and must
+install its own tooling (for example browsers). If the tests fail, the job fails with a
 `ROLLBACK NEEDED` annotation, uploads the Playwright report, and opens a pull request
 (`actions/terraform/tfvars-bump-pr`) setting `image_tag` back to its previous different
 value in the tfvars history. A failure before the tests (checkout, CodeArtifact, install)

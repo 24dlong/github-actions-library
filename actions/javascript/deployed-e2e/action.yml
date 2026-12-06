@@ -1,8 +1,9 @@
 name: Deployed E2E
 description: >-
   Checks out an application repository at a release tag, installs it, and runs
-  the Playwright end-to-end suite against a live deployment by running the
-  repository's `make e2e-deployed` target. The target receives BASE_URL,
+  end-to-end suite against a live deployment by running the repository's
+  `make e2e-deployed` target, which installs whatever it needs (such as
+  browsers). The target receives BASE_URL,
   E2E_USERNAME and E2E_PASSWORD. Uploads the Playwright report when it fails.
   A failing test run does NOT fail this action: it sets the `outcome` output
   to `failure` and the caller decides what to do (fail the job, roll back). A
@@ -99,10 +100,6 @@ runs:
         codeartifact-domain: ${{ inputs.codeartifact-domain }}
         codeartifact-repository: ${{ inputs.codeartifact-repository }}
         codeartifact-registry-namespace: ${{ inputs.codeartifact-registry-namespace }}
-
-    - name: Install Chromium
-      run: pnpm setup:playwright
-      shell: bash
 
     # No retries and no skipping. `continue-on-error` keeps the action itself
     # green so its `outcome` output resolves (outputs of a failed composite
