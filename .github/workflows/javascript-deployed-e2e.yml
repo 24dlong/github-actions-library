@@ -1,0 +1,184 @@
+# Reusable post-deploy end-to-end gate for JavaScript applications deployed by
+# GitOps (see deploy.yml). Not run in this repository: on.workflow_call only.
+#
+# Call it with `needs: <the deploy job>` so it only runs after a successful
+# apply. For each environment whose environments/<env>/deployed.json changed
+# it reads that environment's `image_tag` from environments/<env>/terraform.tfvars,
+# checks out the application repository at tag `v<image_tag>`, and runs the
+# application's `make e2e-deployed` against the live site (BASE_URL,
+# E2E_USERNAME, E2E_PASSWORD). Environments with no `image_tag` are skipped.
+#
+# A failing test run fails the job (error annotation, summary, Playwright
+# report artifact) and opens a pull request through
+# actions/terraform/tfvars-bump-pr that sets `image_tag` back to the previous
+# different value in the tfvars git history. That PR is the rollback; merging it
+# runs the normal GitOps flow. A failure before the tests (checkout, CodeArtifact,
+# install) fails the job but opens no rollback, since it says nothing about the
+# release.
+#
+# Reports these checks: `<caller job> / Targets` and
+# `<caller job> / Deployed E2E | <environment>`.
+#
+# Reads these caller repository variables (CodeArtifact):
+#   AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
+#   AWS_CODE_ARTIFACT_DOMAIN, AWS_CODE_ARTIFACT_REPOSITORY, REGISTRY_NAMESPACE
+#
+# Reads these GitHub Environment `<env>` values (create them by hand):
+#   variable BASE_URL; secrets E2E_USERNAME, E2E_PASSWORD (a dedicated,
+#   pre-provisioned test user)
+#
+# The CodeArtifact role must trust the caller repository's `<env>` Environment.
+# The GitHub App must be installed on the caller repository (contents and pull
+# request write, for the rollback PR) and on the application repository
+# (contents read).
+#
+# The caller job must grant `id-token: write` and `contents: read`.
+
+name: JavaScript Deployed E2E
+
+on:
+  workflow_call:
+    inputs:
+      app-repository:
+        description: Application repository as `owner/name`, the source of the image.
+        required: true
+        type: string
+      github-app-client-id:
+        description: Client Id of the GitHub App described in the header.
+        required: true
+        type: string
+    secrets:
+      github-token:
+        description: Token for generic repository access. Recommended to pass secrets.GITHUB_TOKEN.
+        required: true
+      github-app-private-key:
+        description: Private key of the GitHub App.
+        required: true
+
+jobs:
+  targets:
+    name: Targets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      any: ${{ steps.targets.outputs.any }}
+    steps:
+      # Same detection deploy.yml uses, so the gate covers exactly the
+      # environments that were just applied. Checks the repository out.
+      - name: Detect Applied Environments
+        id: detect
+        uses: 24dlong/github-actions-library/actions/terraform/detect-deploy-targets@v7
+        with:
+          github-token: ${{ secrets.github-token }}
+
+      # Needs history to find the previous image_tag for the rollback.
+      - name: Fetch History
+        run: git fetch --unshallow --quiet || true
+
+      - name: Resolve Image Tags
+        id: targets
+        env:
+          DETECTED: ${{ steps.detect.outputs.matrix }}
+        run: |
+          set -euo pipefail
+          read_tag() { sed -n 's/^[[:space:]]*image_tag[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' | head -n1; }
+          include='[]'
+          for env_name in $(jq -r '.include[].environment' <<<"$DETECTED"); do
+            tfvars="environments/${env_name}/terraform.tfvars"
+            tag="$(read_tag < "$tfvars")"
+            if [ -z "$tag" ]; then
+              echo "::notice::${tfvars} has no image_tag, nothing is deployed. Skipping E2E for ${env_name}."
+              continue
+            fi
+            previous=""
+            for commit in $(git log --format=%H -- "$tfvars"); do
+              candidate="$(git show "${commit}:${tfvars}" | read_tag)"
+              if [ -n "$candidate" ] && [ "$candidate" != "$tag" ]; then
+                previous="$candidate"
+                break
+              fi
+            done
+            include="$(jq -c --arg e "$env_name" --arg t "$tag" --arg p "$previous" \
+              '. + [{environment: $e, image_tag: $t, previous_tag: $p}]' <<<"$include")"
+          done
+          echo "matrix=$(jq -c '{include: .}' <<<"$include")" >> "$GITHUB_OUTPUT"
+          echo "any=$(jq -r 'length > 0' <<<"$include")" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    name: Deployed E2E | ${{ matrix.environment }}
+    needs: targets
+    if: needs.targets.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    environment: ${{ matrix.environment }}
+    concurrency:
+      group: deployed-e2e-${{ github.repository }}-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Run Deployed E2E
+        id: e2e
+        uses: 24dlong/github-actions-library/actions/javascript/deployed-e2e@v7
+        with:
+          app-repository: ${{ inputs.app-repository }}
+          ref: refs/tags/v${{ matrix.image_tag }}
+          base-url: ${{ vars.BASE_URL }}
+          e2e-username: ${{ secrets.E2E_USERNAME }}
+          e2e-password: ${{ secrets.E2E_PASSWORD }}
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
+          report-name: deployed-e2e-playwright-report-${{ matrix.environment }}
+          codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
+          codeartifact-aws-region: ${{ vars.AWS_REGION }}
+          codeartifact-aws-role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          codeartifact-domain: ${{ vars.AWS_CODE_ARTIFACT_DOMAIN }}
+          codeartifact-repository: ${{ vars.AWS_CODE_ARTIFACT_REPOSITORY }}
+          codeartifact-registry-namespace: ${{ vars.REGISTRY_NAMESPACE }}
+
+      # Only a failed test run means the release is bad. A failure in an
+      # earlier step fails the job before this point and does not trigger a rollback.
+      - name: Announce Rollback
+        if: ${{ steps.e2e.outputs.outcome == 'failure' }}
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+          IMAGE_TAG: ${{ matrix.image_tag }}
+          PREVIOUS_TAG: ${{ matrix.previous_tag }}
+        run: |
+          echo "::error title=ROLLBACK NEEDED (${ENVIRONMENT})::Deployed E2E failed for image_tag ${IMAGE_TAG}. Revert image_tag through GitOps."
+          {
+            echo "## :rotating_light: Deployed E2E FAILED on ${ENVIRONMENT}"
+            echo
+            echo "Release \`${IMAGE_TAG}\` is live and failed the deployed E2E suite. **Roll back.**"
+            if [ -n "$PREVIOUS_TAG" ]; then
+              echo "A pull request reverting \`image_tag\` to \`${PREVIOUS_TAG}\` is being opened."
+            else
+              echo "No earlier \`image_tag\` was found in git history. Revert it manually."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open Rollback Pull Request
+        if: ${{ steps.e2e.outputs.outcome == 'failure' && matrix.previous_tag != '' }}
+        uses: 24dlong/github-actions-library/actions/terraform/tfvars-bump-pr@v7
+        with:
+          owner: ${{ github.repository_owner }}
+          repository: ${{ github.event.repository.name }}
+          environment: ${{ matrix.environment }}
+          value: ${{ matrix.previous_tag }}
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
+
+      # The action reports a failed test run through its output instead of
+      # failing, so that the rollback steps above could use it. Fail now.
+      - name: Fail On Test Failure
+        if: ${{ steps.e2e.outputs.outcome == 'failure' }}
+        run: |
+          echo "::error::Deployed E2E failed for ${{ matrix.environment }} at image_tag ${{ matrix.image_tag }}."
+          exit 1

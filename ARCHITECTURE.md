@@ -138,6 +138,7 @@ lets one generic workflow serve many technologies.
 | `release-notes`, `metadata`, `handoff` | `expo-application-publish.yml` (inline steps) | Optional store handoff targets for Expo apps; the workflow skips or degrades without them. `release-notes` turns the GitHub release body (`RELEASE_BODY_FILE`) into store notes (`RELEASE_NOTES_FILE`); `metadata` pushes the store listing; `handoff` prints a markdown checklist for the job summary |
 | `fingerprint`, `update` | `actions/javascript/expo/fingerprint`, `expo-application-publish.yml` (`Update` job) | Optional, as a pair. `fingerprint` (`PLATFORM`, `APP_VERSION`) prints the native fingerprint, the hash a build embeds as its runtime version; it must be equal before and after prebuild and independent of `APP_VERSION`. `update` (`PLATFORM` = `ios`, `android` or `all`, `MESSAGE`) publishes an OTA update for builds with that fingerprint. Without both, every change builds natively |
 | `plan`, `apply` | Terraform actions | Plan and apply an environment (`ENV`, `INFRA_DIR`, `PLAN_FILE`, `TF_FLAGS`) |
+| `e2e-deployed` | `actions/javascript/deployed-e2e` (`javascript-deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. Needs Chromium (`pnpm setup:playwright`, run by the action) |
 
 Why `make`:
 

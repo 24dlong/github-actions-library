@@ -239,6 +239,47 @@ has the assumed role's AWS credentials and the exported `CODEARTIFACT_AUTH_TOKEN
 failure it uploads `apps/web/playwright-report` as the `container-e2e-playwright-report`
 artifact. Enable it only in repositories whose Makefile defines `e2e-container`.
 
+#### JavaScript Deployed E2E
+Post-deploy gate for GitOps-deployed applications. Call it after the deploy job
+(`needs:`). For each environment whose `deployed.json` changed it checks out the
+application repository at `v<image_tag>` (the `image_tag` in
+`environments/<env>/terraform.tfvars`) and runs `make e2e-deployed` against the live site.
+It reports `Targets` and `Deployed E2E | <environment>`.
+
+```yaml
+# .github/workflows/merge-deploy.yml
+jobs:
+  apply:
+    uses: 24dlong/github-actions-library/.github/workflows/deploy.yml@v7
+    # ...
+  e2e:
+    name: Deployed E2E
+    needs: apply
+    permissions:
+      id-token: write
+      contents: read
+    uses: 24dlong/github-actions-library/.github/workflows/javascript-deployed-e2e.yml@v7
+    with:
+      app-repository: my-org/my-app
+      github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
+    secrets:
+      github-token: ${{ secrets.GITHUB_TOKEN }}
+      github-app-private-key: ${{ secrets.GH_WORKFLOWS_APP_PRIVATE_KEY }}
+```
+
+Per GitHub Environment `<env>`: variable `BASE_URL`, secrets `E2E_USERNAME` and
+`E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand). The
+CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
+Environment, and the GitHub App must be installed on both repositories (contents read on
+the application; contents and pull request write on the caller).
+
+`make e2e-deployed` receives `BASE_URL`, `E2E_USERNAME` and `E2E_PASSWORD` and needs
+Chromium (`pnpm setup:playwright` is run for it). If the tests fail, the job fails with a
+`ROLLBACK NEEDED` annotation, uploads the Playwright report, and opens a pull request
+(`actions/terraform/tfvars-bump-pr`) setting `image_tag` back to its previous different
+value in the tfvars history. A failure before the tests (checkout, CodeArtifact, install)
+fails the job but opens no rollback.
+
 #### JavaScript Publish
 Runs `Release` (the JavaScript Publish action: quality gate, then `make publish`). When
 `visual-tests` is true, `Visual Tests` runs first and gates the release: if it fails,
