@@ -1,3 +1,12 @@
+## 7.11.1 (2026-12-07)
+
+
+- fix: scope the deployed E2E app token to the application repository (#130)
+- The token was created for the calling repository, so checking out an
+application repository with a different owner failed with 'repository not
+found'. Also document the pull-requests: read grant callers need.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.11.0 (2026-12-06)
 
 
