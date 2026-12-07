@@ -258,6 +258,7 @@ jobs:
     permissions:
       id-token: write
       contents: read
+      pull-requests: read
     uses: 24dlong/github-actions-library/.github/workflows/javascript-deployed-e2e.yml@v7
     with:
       app-repository: my-org/my-app

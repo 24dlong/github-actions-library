@@ -30,9 +30,11 @@
 # The CodeArtifact role must trust the caller repository's `<env>` Environment.
 # The GitHub App must be installed on the caller repository (contents and pull
 # request write, for the rollback PR) and on the application repository
-# (contents read).
+# (contents read; the App token is scoped to that repository and its owner).
 #
-# The caller job must grant `id-token: write` and `contents: read`.
+# The caller job must grant `id-token: write`, `contents: read` and
+# `pull-requests: read` (the Targets job requests it; a missing grant fails the
+# whole caller workflow at startup).
 
 name: JavaScript Deployed E2E
 
