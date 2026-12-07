@@ -72,14 +72,26 @@ outputs:
 runs:
   using: composite
   steps:
+    # The token must be scoped to the application repository, which can belong
+    # to a different owner than the repository running this workflow.
+    - name: Resolve Application Repository
+      id: app-repo
+      shell: bash
+      env:
+        APP_REPOSITORY: ${{ inputs.app-repository }}
+      run: |
+        set -euo pipefail
+        echo "owner=${APP_REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+        echo "name=${APP_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
     - name: Create GitHub App Token
       id: app-token
       uses: actions/create-github-app-token@v3
       with:
         client-id: ${{ inputs.github-app-client-id }}
         private-key: ${{ inputs.github-app-private-key }}
-        owner: ${{ github.repository_owner }}
-        repositories: ${{ github.event.repository.name }}
+        owner: ${{ steps.app-repo.outputs.owner }}
+        repositories: ${{ steps.app-repo.outputs.name }}
         permission-contents: read
 
     - name: Checkout Application
