@@ -71,7 +71,8 @@ here names its jobs `Core`, `Expo` and `Visual Tests`, and callers name their jo
 | `Quality Gate / Core` | always |
 | `Quality Gate / Expo` | `javascript-pull-request.yml` with `expo-working-directory` set |
 | `Quality Gate / Visual Tests` | `javascript-pull-request.yml` with `visual-tests: true` |
-| `Quality Gate / Container E2E` | `javascript-pull-request.yml` with `container-e2e: true` |
+| `Quality Gate / Container E2E` | `pull-request.yml` or `javascript-pull-request.yml` with `container-e2e: true` |
+| `Quality Gate / Contracts` | `pull-request.yml` with `contracts: true` |
 
 ```yaml
 jobs:
@@ -632,7 +633,15 @@ Reusable workflows wrapping the two actions above, for any repository whose chec
 through make. They install no language runtime: install tools in `make setup-env` (for
 example with `mise`).
 
-`pull-request.yml` runs one job, `Core`. Name the caller job `Quality Gate`.
+`pull-request.yml` always runs `Core`. Two jobs are off by default:
+
+- `container-e2e: true` adds `Container E2E`, which runs `make setup-env` and then
+  `make e2e-container` on an arm64 runner.
+- `contracts: true` adds `Contracts`, which runs
+  `make contracts-check BASE_REF=origin/<base>` on pull requests. The pull request title
+  is in `PR_TITLE`.
+
+Name the caller job `Quality Gate`.
 
 ```yaml
 # .github/workflows/pull-request.yml
