@@ -1,3 +1,12 @@
+## 7.13.0 (2026-12-09)
+
+
+- feat(pull-request): add optional Container E2E and Contracts jobs (#134)
+- pull-request.yml gains container-e2e and contracts inputs, both off by
+default. The container test steps move to actions/container-e2e, which the
+JavaScript container E2E action now uses too.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.12.0 (2026-12-09)
 
 
