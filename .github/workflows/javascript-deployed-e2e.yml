@@ -187,7 +187,7 @@ jobs:
           repository: ${{ github.event.repository.name }}
           environment: ${{ matrix.environment }}
           value: ${{ matrix.previous_tag }}
-          branch-prefix: rollback
+          branch-prefix: fix
           pr-title: "fix(deploy): roll back ${{ matrix.environment }} to ${{ matrix.previous_tag }}"
           pr-description: >-
             ROLLBACK: release ${{ matrix.image_tag }} failed the deployed E2E suite

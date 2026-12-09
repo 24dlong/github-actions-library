@@ -283,7 +283,7 @@ install its own tooling (for example browsers). If the tests fail, the job fails
 `ROLLBACK NEEDED` annotation, uploads the Playwright report, and opens a pull request
 (`actions/terraform/tfvars-bump-pr`) setting `image_tag` back to its previous different
 value in the tfvars history. The rollback PR has its own title
-(`fix(deploy): roll back <env> to <tag>`), a `ROLLBACK:` description and a `rollback/`
+(`fix(deploy): roll back <env> to <tag>`), a `ROLLBACK:` description and a `fix/`
 branch prefix, so it is easy to tell from a normal bump. A failure before the tests (checkout, CodeArtifact, install)
 fails the job but opens no rollback.
 
