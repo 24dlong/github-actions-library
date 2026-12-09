@@ -59,6 +59,9 @@ on:
       github-app-private-key:
         description: Private key of the GitHub App.
         required: true
+      # Upper snake case on purpose, unlike the kebab-case secrets above: this name
+      # must equal the caller's Environment secret (GitHub names allow only letters,
+      # digits and underscores) for the job's `environment` to supply the value.
       E2E_PASSWORD:
         description: >-
           Password of the E2E test user. The real value is the caller's
