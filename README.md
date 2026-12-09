@@ -266,10 +266,14 @@ jobs:
     secrets:
       github-token: ${{ secrets.GITHUB_TOKEN }}
       github-app-private-key: ${{ secrets.GH_WORKFLOWS_APP_PRIVATE_KEY }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
 ```
 
 Per GitHub Environment `<env>`: variables `BASE_URL` and `E2E_USERNAME`,
-secret `E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand). The
+secret `E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand).
+The caller must pass `E2E_PASSWORD` by name as shown: the job selects the Environment, so
+its value comes from there, but without the pass-through the secret resolves to an empty
+string. The
 CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
 Environment, and the GitHub App must be installed on both repositories (contents read on
 the application; contents and pull request write on the caller).
