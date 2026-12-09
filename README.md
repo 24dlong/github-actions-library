@@ -268,8 +268,8 @@ jobs:
       github-app-private-key: ${{ secrets.GH_WORKFLOWS_APP_PRIVATE_KEY }}
 ```
 
-Per GitHub Environment `<env>`: variable `BASE_URL`, secrets `E2E_USERNAME` and
-`E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand). The
+Per GitHub Environment `<env>`: variables `BASE_URL` and `E2E_USERNAME`,
+secret `E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand). The
 CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
 Environment, and the GitHub App must be installed on both repositories (contents read on
 the application; contents and pull request write on the caller).
