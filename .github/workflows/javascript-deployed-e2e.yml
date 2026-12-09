@@ -187,6 +187,12 @@ jobs:
           repository: ${{ github.event.repository.name }}
           environment: ${{ matrix.environment }}
           value: ${{ matrix.previous_tag }}
+          branch-prefix: fix
+          pr-title: "fix(deploy): roll back ${{ matrix.environment }} to ${{ matrix.previous_tag }}"
+          pr-description: >-
+            ROLLBACK: release ${{ matrix.image_tag }} failed the deployed E2E suite
+            on ${{ matrix.environment }}. Merging this sets image_tag back to
+            ${{ matrix.previous_tag }}.
           github-app-client-id: ${{ inputs.github-app-client-id }}
           github-app-private-key: ${{ secrets.github-app-private-key }}
 

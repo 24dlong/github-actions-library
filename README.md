@@ -282,7 +282,9 @@ the application; contents and pull request write on the caller).
 install its own tooling (for example browsers). If the tests fail, the job fails with a
 `ROLLBACK NEEDED` annotation, uploads the Playwright report, and opens a pull request
 (`actions/terraform/tfvars-bump-pr`) setting `image_tag` back to its previous different
-value in the tfvars history. A failure before the tests (checkout, CodeArtifact, install)
+value in the tfvars history. The rollback PR has its own title
+(`fix(deploy): roll back <env> to <tag>`), a `ROLLBACK:` description and a `fix/`
+branch prefix, so it is easy to tell from a normal bump. A failure before the tests (checkout, CodeArtifact, install)
 fails the job but opens no rollback.
 
 #### JavaScript Publish
@@ -820,6 +822,9 @@ with:
   environment: production
   variable: image_tag # optional, default image_tag
   value: ${{ needs.publish.outputs.image-tag }}
+  pr-title: "chore(deploy): bump production image_tag" # optional, also the commit message
+  pr-description: Extra text above the generated body # optional
+  branch-prefix: bump # optional, default bump
   github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
   github-app-private-key: ${{ secrets.GH_WORKFLOWS_APP_PRIVATE_KEY }}
 ```
