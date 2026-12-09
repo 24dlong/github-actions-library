@@ -1,3 +1,9 @@
+## 7.11.2 (2026-12-09)
+
+
+- fix(e2e): read E2E_USERNAME from environment variables (#131)
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.11.1 (2026-12-07)
 
 
