@@ -1,3 +1,14 @@
+## 7.11.3 (2026-12-09)
+
+
+- fix(e2e): declare E2E_PASSWORD so the caller can pass the Environment secret (#132)
+- * fix(e2e): declare E2E_PASSWORD so the caller can pass the Environment secret
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- * docs(e2e): explain why E2E_PASSWORD is not kebab-case
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.11.2 (2026-12-09)
 
 
