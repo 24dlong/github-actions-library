@@ -1,3 +1,16 @@
+## 7.12.0 (2026-12-09)
+
+
+- feat(tfvars-bump-pr): distinguishable rollback PRs (#133)
+- * feat(tfvars-bump-pr): add pr-title, pr-description and branch-prefix inputs
+- The deployed E2E rollback PR now has its own title, a ROLLBACK description and a
+rollback/ branch prefix, so it is easy to tell from a normal bump.
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- * fix(e2e): use a conventional commit type as the rollback branch prefix
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.11.3 (2026-12-09)
 
 
