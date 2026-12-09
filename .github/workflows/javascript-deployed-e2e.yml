@@ -24,7 +24,7 @@
 #   AWS_CODE_ARTIFACT_DOMAIN, AWS_CODE_ARTIFACT_REPOSITORY, REGISTRY_NAMESPACE
 #
 # Reads these GitHub Environment `<env>` values (create them by hand):
-#   variable BASE_URL; secrets E2E_USERNAME, E2E_PASSWORD (a dedicated,
+#   variables BASE_URL, E2E_USERNAME; secret E2E_PASSWORD (a dedicated,
 #   pre-provisioned test user)
 #
 # The CodeArtifact role must trust the caller repository's `<env>` Environment.
@@ -133,7 +133,7 @@ jobs:
           app-repository: ${{ inputs.app-repository }}
           ref: refs/tags/v${{ matrix.image_tag }}
           base-url: ${{ vars.BASE_URL }}
-          e2e-username: ${{ secrets.E2E_USERNAME }}
+          e2e-username: ${{ vars.E2E_USERNAME }}
           e2e-password: ${{ secrets.E2E_PASSWORD }}
           github-app-client-id: ${{ inputs.github-app-client-id }}
           github-app-private-key: ${{ secrets.github-app-private-key }}
