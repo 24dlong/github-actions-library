@@ -1,9 +1,16 @@
 # Reusable pull request quality gate for any repository whose checks run
-# through make (lint, and test when present). Not run in this repository:
-# on.workflow_call only.
+# through make. Not run in this repository: on.workflow_call only.
 #
-# Callers name their job `Quality Gate` so the reported check is
-# `Quality Gate / Core`, the same for every stack:
+# Always runs `Core` (lint, and test when present). `Container E2E` runs when
+# `container-e2e` is true: `make setup-env`, then `make e2e-container`, on an
+# arm64 runner so the image has the architecture it is published with.
+# `Contracts` runs when `contracts` is true, on pull requests only:
+# `make contracts-check BASE_REF=origin/<base branch>`, with the pull request
+# title in PR_TITLE. The target decides what counts as a breaking change.
+#
+# Callers name their job `Quality Gate` so the reported checks are
+# `Quality Gate / Core`, `Quality Gate / Container E2E` and
+# `Quality Gate / Contracts`, the same for every stack:
 #
 #   jobs:
 #     quality-gate:
@@ -18,6 +25,21 @@ name: Pull Request
 
 on:
   workflow_call:
+    inputs:
+      container-e2e:
+        description: >-
+          Build the production container image and test it
+          (`make e2e-container`).
+        required: false
+        type: boolean
+        default: false
+      contracts:
+        description: >-
+          Compare the repository's API contracts with the base branch
+          (`make contracts-check`).
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   core:
@@ -27,3 +49,41 @@ jobs:
       contents: read
     steps:
       - uses: 24dlong/github-actions-library/actions/quality-gate@v7
+
+  container-e2e:
+    name: Container E2E
+    if: inputs.container-e2e
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Environment
+        run: make setup-env
+
+      - uses: 24dlong/github-actions-library/actions/container-e2e@v7
+
+  contracts:
+    name: Contracts
+    if: inputs.contracts && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Environment
+        run: make setup-env
+
+      - name: Check Contracts
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: make contracts-check BASE_REF="$BASE_REF"

@@ -131,6 +131,8 @@ lets one generic workflow serve many technologies.
 | `lint` | Generic and JavaScript quality gates | Static checks |
 | `test` | Generic and JavaScript quality gates | Tests. **Optional in the generic gate** (skipped when the target is absent); required by the JavaScript gate |
 | `build` | JavaScript quality gate | Verify the project builds |
+| `e2e-container` | `actions/container-e2e` (`Container E2E`) | Build the production image and test it with external services stubbed. Optional |
+| `contracts-check` | `pull-request.yml` (`Contracts`) | Fail on an unmarked breaking change to the repository's API contracts. Receives `BASE_REF` and `PR_TITLE`. Optional |
 | `publish` | `actions/javascript/publish` | Create the release. Receives `GITHUB_TOKEN`; the generic `publish.yml` uses commitizen instead and needs no target |
 | `package` | `actions/javascript/expo/build` | Produce the deployable artifact. Required only for `expo-application-publish.yml`. Receives `PLATFORM` (`ios` or `android`), `PROFILE`, optional `OUTPUT` (exact path), and optional `OUTPUT_DIR` (directory; the Makefile chooses the filename from the build profile and writes `<dir>/.artifact-path`) |
 | `submit` | `actions/javascript/expo/submit` | Submit a built artifact and return without waiting for the store (`--no-wait`). Required only for `expo-application-publish.yml`. Receives `PLATFORM` and `ARTIFACT` (path relative to the app directory) |
@@ -205,14 +207,15 @@ Some checks only apply to some repositories (Expo, Visual Tests). We model them 
 Use an **input** when all of these hold:
 
 - The check is **additive**: it runs alongside the existing jobs and does not change them.
-- It needs the **same permissions and credentials** as the existing jobs.
+- It needs no **permissions or credentials** beyond what the existing jobs need.
 - It can be switched by a **non-secret input** (a boolean or a string).
 - It produces a **stable, named check** that is simply skipped when off.
 
 Create a **new workflow** when any of these hold:
 
 - It changes **ordering or gating** of the existing jobs in a way callers cannot toggle.
-- It needs **different permissions, runner, or environment**.
+- It would change the **permissions, runner, or environment** of the existing jobs. An
+  optional job may declare its own runner, as `Container E2E` does.
 - Turning it on would require a **different set of inputs and secrets** altogether.
 - The toggles are multiplying (flag soup). Two or three independent booleans is the limit
   before a workflow becomes hard to reason about.

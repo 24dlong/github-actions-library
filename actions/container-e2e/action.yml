@@ -1,0 +1,33 @@
+name: Container E2E Run
+description: >-
+  Runs the repository's `make e2e-container` target, which builds the production
+  container image and tests it with every external service stubbed. Check out
+  and set up the repository first. Needs Docker on the runner.
+
+inputs:
+  report-path:
+    description: >-
+      Path of a test report, relative to the repository root, uploaded as an
+      artifact when the run fails. Empty uploads nothing.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the uploaded report artifact.
+    required: false
+    default: container-e2e-report
+
+runs:
+  using: composite
+  steps:
+    - name: Run Container E2E
+      run: make e2e-container
+      shell: bash
+
+    - name: Upload Report
+      if: failure() && inputs.report-path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-name }}
+        path: ${{ inputs.report-path }}
+        if-no-files-found: ignore
+        retention-days: 7
