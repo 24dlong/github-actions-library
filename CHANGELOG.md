@@ -1,3 +1,10 @@
+## 7.14.1 (2026-12-10)
+
+
+- chore(deps): update dependency ubuntu to v26 (#129)
+- Co-authored-by: 24dlong-renovate[bot] <286791535+24dlong-renovate[bot]@users.noreply.github.com>
+Co-authored-by: Daniel Long <24.daniel.long@gmail.com>
+
 ## 7.14.0 (2026-12-10)
 
 
