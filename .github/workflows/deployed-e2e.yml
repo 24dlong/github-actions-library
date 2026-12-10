@@ -1,0 +1,125 @@
+# Reusable post-deploy end-to-end gate for applications deployed by GitOps (see
+# deploy.yml) whose checks run through make. Not run in this repository:
+# on.workflow_call only.
+#
+# Call it with `needs: <the deploy job>` so it only runs after a successful
+# apply. For each environment whose environments/<env>/deployed.json changed it
+# reads that environment's `image_tag` from environments/<env>/terraform.tfvars,
+# checks out the application repository at tag `<tag-prefix><image_tag>`, and
+# runs `make setup-env install` and `make e2e-deployed` (BASE_URL) against the
+# live service. Environments with no `image_tag` are skipped.
+#
+# A failing test run fails the job and opens a pull request that sets
+# `image_tag` back to its previous value. A failure before the tests opens none.
+#
+# Reports these checks: `<caller job> / Targets` and
+# `<caller job> / Deployed E2E | <environment>`.
+#
+# Reads the GitHub Environment `<env>` values (create them by hand): variable
+# BASE_URL and, if the tests sign in, variable E2E_USERNAME and secret
+# E2E_PASSWORD. The caller must pass E2E_PASSWORD by name
+# (`E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}`), or it resolves empty.
+# The GitHub App must be installed on the caller repository (contents and pull
+# request write) and on the application repository (contents read).
+#
+# Applications that install from CodeArtifact also need these caller repository
+# variables: AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
+# AWS_CODE_ARTIFACT_DOMAIN, AWS_CODE_ARTIFACT_REPOSITORY, REGISTRY_NAMESPACE.
+# Setting AWS_CODE_ARTIFACT_DOMAIN is what turns CodeArtifact on, and the role
+# must trust the caller repository's `<env>` Environment.
+#
+# The caller job must grant `contents: read` and `pull-requests: read`, plus
+# `id-token: write` for CodeArtifact. The test job declares no permissions of
+# its own, so that only callers that need `id-token` have to grant it.
+
+name: Deployed E2E
+
+on:
+  workflow_call:
+    inputs:
+      app-repository:
+        description: Application repository as `owner/name`, the source of the image.
+        required: true
+        type: string
+      github-app-client-id:
+        description: Client Id of the GitHub App described in the header.
+        required: true
+        type: string
+      tag-prefix:
+        description: >-
+          What the application repository's release tags have before the
+          version, for example "v". commitizen tags with nothing.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      github-token:
+        description: Token for generic repository access. Recommended to pass secrets.GITHUB_TOKEN.
+        required: true
+      github-app-private-key:
+        description: Private key of the GitHub App.
+        required: true
+      # Upper snake case: the name must equal the caller's Environment secret.
+      E2E_PASSWORD:
+        description: Password of the E2E test user, if the tests sign in.
+        required: false
+
+jobs:
+  targets:
+    name: Targets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+      any: ${{ steps.targets.outputs.any }}
+    steps:
+      - id: targets
+        uses: 24dlong/github-actions-library/actions/application/deployed-tags@v7
+        with:
+          github-token: ${{ secrets.github-token }}
+
+  e2e:
+    name: Deployed E2E | ${{ matrix.environment }}
+    needs: targets
+    if: needs.targets.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    environment: ${{ matrix.environment }}
+    concurrency:
+      group: deployed-e2e-${{ github.repository }}-${{ matrix.environment }}
+      cancel-in-progress: false
+    steps:
+      - name: Run Deployed E2E
+        id: e2e
+        uses: 24dlong/github-actions-library/actions/application/deployed-e2e@v7
+        with:
+          app-repository: ${{ inputs.app-repository }}
+          ref: refs/tags/${{ inputs.tag-prefix }}${{ matrix.image_tag }}
+          base-url: ${{ vars.BASE_URL }}
+          e2e-username: ${{ vars.E2E_USERNAME }}
+          e2e-password: ${{ secrets.E2E_PASSWORD }}
+          report-name: deployed-e2e-playwright-report-${{ matrix.environment }}
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
+          codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
+          codeartifact-aws-region: ${{ vars.AWS_REGION }}
+          codeartifact-aws-role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          codeartifact-domain: ${{ vars.AWS_CODE_ARTIFACT_DOMAIN }}
+          codeartifact-repository: ${{ vars.AWS_CODE_ARTIFACT_REPOSITORY }}
+          codeartifact-registry-namespace: ${{ vars.REGISTRY_NAMESPACE }}
+
+      # Only a failed test run means the release is bad.
+      - name: Roll Back
+        if: ${{ steps.e2e.outputs.outcome == 'failure' }}
+        uses: 24dlong/github-actions-library/actions/application/rollback@v7
+        with:
+          environment: ${{ matrix.environment }}
+          image-tag: ${{ matrix.image_tag }}
+          previous-tag: ${{ matrix.previous_tag }}
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}

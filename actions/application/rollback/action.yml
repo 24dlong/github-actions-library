@@ -1,0 +1,71 @@
+name: Application Rollback
+description: >-
+  Call when the deployed E2E suite failed: annotates the run, opens a pull
+  request in this infra repository setting `image_tag` back to the previous
+  value, and fails the job. Merging that pull request is the rollback.
+
+inputs:
+  environment:
+    description: Environment that failed, matching environments/<environment>/.
+    required: true
+  image-tag:
+    description: The release that is live and failed.
+    required: true
+  previous-tag:
+    description: Tag to roll back to. Empty opens no pull request.
+    required: false
+    default: ""
+  github-app-client-id:
+    description: Client Id of a GitHub App with contents and pull request write on this repository.
+    required: true
+  github-app-private-key:
+    description: Private key of the GitHub App.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Announce Rollback
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+        PREVIOUS_TAG: ${{ inputs.previous-tag }}
+      run: |
+        echo "::error title=ROLLBACK NEEDED (${ENVIRONMENT})::Deployed E2E failed for image_tag ${IMAGE_TAG}. Revert image_tag through GitOps."
+        {
+          echo "## :rotating_light: Deployed E2E FAILED on ${ENVIRONMENT}"
+          echo
+          echo "Release \`${IMAGE_TAG}\` is live and failed the deployed E2E suite. **Roll back.**"
+          if [ -n "$PREVIOUS_TAG" ]; then
+            echo "A pull request reverting \`image_tag\` to \`${PREVIOUS_TAG}\` is being opened."
+          else
+            echo "No earlier \`image_tag\` was found in git history. Revert it manually."
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Open Rollback Pull Request
+      if: ${{ inputs.previous-tag != '' }}
+      uses: 24dlong/github-actions-library/actions/terraform/tfvars-bump-pr@v7
+      with:
+        owner: ${{ github.repository_owner }}
+        repository: ${{ github.event.repository.name }}
+        environment: ${{ inputs.environment }}
+        value: ${{ inputs.previous-tag }}
+        branch-prefix: fix
+        pr-title: "fix(deploy): roll back ${{ inputs.environment }} to ${{ inputs.previous-tag }}"
+        pr-description: >-
+          ROLLBACK: release ${{ inputs.image-tag }} failed the deployed E2E suite
+          on ${{ inputs.environment }}. Merging this sets image_tag back to
+          ${{ inputs.previous-tag }}.
+        github-app-client-id: ${{ inputs.github-app-client-id }}
+        github-app-private-key: ${{ inputs.github-app-private-key }}
+
+    - name: Fail On Test Failure
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE_TAG: ${{ inputs.image-tag }}
+      run: |
+        echo "::error::Deployed E2E failed for ${ENVIRONMENT} at image_tag ${IMAGE_TAG}."
+        exit 1

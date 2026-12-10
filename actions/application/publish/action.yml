@@ -4,6 +4,8 @@ description: >-
   container image to ECR tagged with the version, then opens a pull request in
   the infra repository setting image_tag for the target environment. ECR and
   CodeArtifact are configured separately and may live in different AWS accounts.
+  CodeArtifact is optional: leave codeartifact-domain empty if the build needs
+  no private packages.
 
 inputs:
   version:
@@ -50,22 +52,28 @@ inputs:
     required: true
   codeartifact-aws-account-id:
     description: AWS account ID that owns the CodeArtifact domain.
-    required: true
+    required: false
+    default: ""
   codeartifact-aws-region:
     description: AWS region of the CodeArtifact domain.
-    required: true
+    required: false
+    default: ""
   codeartifact-aws-role-to-assume:
     description: ARN of the AWS IAM role allowed to call codeartifact:GetAuthorizationToken.
-    required: true
+    required: false
+    default: ""
   codeartifact-domain:
     description: CodeArtifact domain name.
-    required: true
+    required: false
+    default: ""
   codeartifact-repository:
     description: CodeArtifact repository name.
-    required: true
+    required: false
+    default: ""
   codeartifact-registry-namespace:
     description: npm scope served by CodeArtifact (e.g. "@my-org").
-    required: true
+    required: false
+    default: ""
 
 outputs:
   image-tag:
