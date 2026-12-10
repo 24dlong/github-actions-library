@@ -1,0 +1,53 @@
+name: Application Checkout
+description: >-
+  Checks out an application repository at a ref, using a GitHub App token scoped
+  to that repository (it can be private, and owned by another org than the
+  repository running the workflow).
+
+inputs:
+  app-repository:
+    description: Application repository as `owner/name`.
+    required: true
+  ref:
+    description: Tag (or other ref) of the application repository to check out.
+    required: true
+  github-app-client-id:
+    description: >-
+      Client Id of a GitHub App installed on the application repository with
+      contents read permission.
+    required: true
+  github-app-private-key:
+    description: Private key of the GitHub App.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The token must be scoped to the application repository, which can belong
+    # to a different owner than the repository running this workflow.
+    - name: Resolve Application Repository
+      id: app-repo
+      shell: bash
+      env:
+        APP_REPOSITORY: ${{ inputs.app-repository }}
+      run: |
+        set -euo pipefail
+        echo "owner=${APP_REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+        echo "name=${APP_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+    - name: Create GitHub App Token
+      id: app-token
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ inputs.github-app-client-id }}
+        private-key: ${{ inputs.github-app-private-key }}
+        owner: ${{ steps.app-repo.outputs.owner }}
+        repositories: ${{ steps.app-repo.outputs.name }}
+        permission-contents: read
+
+    - name: Checkout Application
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ inputs.app-repository }}
+        ref: ${{ inputs.ref }}
+        token: ${{ steps.app-token.outputs.token }}

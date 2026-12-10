@@ -1,0 +1,136 @@
+name: Application Deployed E2E
+description: >-
+  Checks out an application repository at a release tag and runs its end-to-end
+  suite against a live deployment: `make setup-env install`, then
+  `make e2e-deployed`, which receives BASE_URL, E2E_USERNAME and E2E_PASSWORD
+  (the last two empty unless given). When `codeartifact-domain` is set, install
+  goes through actions/javascript/setup instead, and the caller job must grant
+  `id-token: write`. A failing test run does NOT fail this action: it sets the
+  `outcome` output to `failure` and the caller decides what to do. A failure in
+  checkout or install does fail the action.
+
+inputs:
+  app-repository:
+    description: Application repository as `owner/name`.
+    required: true
+  ref:
+    description: Tag (or other ref) of the application repository to check out.
+    required: true
+  base-url:
+    description: URL of the live application, exported as BASE_URL.
+    required: true
+  github-app-client-id:
+    description: >-
+      Client Id of a GitHub App installed on the application repository with
+      contents read permission.
+    required: true
+  github-app-private-key:
+    description: Private key of the GitHub App.
+    required: true
+  e2e-username:
+    description: Username of the dedicated E2E test user, exported as E2E_USERNAME.
+    required: false
+    default: ""
+  e2e-password:
+    description: Password of the dedicated E2E test user, exported as E2E_PASSWORD.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the report artifact uploaded when the tests fail.
+    required: false
+    default: deployed-e2e-playwright-report
+  report-path:
+    description: >-
+      Report to upload when the tests fail, relative to the repository root.
+      Nothing is uploaded if it does not exist.
+    required: false
+    default: apps/web/playwright-report
+  codeartifact-aws-account-id:
+    description: >-
+      CodeArtifact aws-account-id, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+  codeartifact-aws-region:
+    description: >-
+      CodeArtifact aws-region, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+  codeartifact-aws-role-to-assume:
+    description: >-
+      CodeArtifact aws-role-to-assume, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+  codeartifact-domain:
+    description: >-
+      CodeArtifact domain, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+  codeartifact-repository:
+    description: >-
+      CodeArtifact repository, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+  codeartifact-registry-namespace:
+    description: >-
+      CodeArtifact registry-namespace, as in actions/javascript/setup. Leave empty unless the
+      application installs from CodeArtifact.
+    required: false
+    default: ""
+
+outputs:
+  outcome:
+    description: "`success` or `failure` of the `make e2e-deployed` step itself."
+    value: ${{ steps.e2e.outcome }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout Application
+      uses: 24dlong/github-actions-library/actions/application/checkout@v7
+      with:
+        app-repository: ${{ inputs.app-repository }}
+        ref: ${{ inputs.ref }}
+        github-app-client-id: ${{ inputs.github-app-client-id }}
+        github-app-private-key: ${{ inputs.github-app-private-key }}
+
+    - name: Setup Application
+      if: inputs.codeartifact-domain == ''
+      run: make setup-env install
+      shell: bash
+
+    - name: Setup JavaScript Application
+      if: inputs.codeartifact-domain != ''
+      uses: 24dlong/github-actions-library/actions/javascript/setup@v7
+      with:
+        codeartifact-aws-account-id: ${{ inputs.codeartifact-aws-account-id }}
+        codeartifact-aws-region: ${{ inputs.codeartifact-aws-region }}
+        codeartifact-aws-role-to-assume: ${{ inputs.codeartifact-aws-role-to-assume }}
+        codeartifact-domain: ${{ inputs.codeartifact-domain }}
+        codeartifact-repository: ${{ inputs.codeartifact-repository }}
+        codeartifact-registry-namespace: ${{ inputs.codeartifact-registry-namespace }}
+
+    # No retries and no skipping. `continue-on-error` keeps the action green so
+    # that `outcome` resolves; the caller must fail on `failure`.
+    - name: Run Deployed E2E
+      id: e2e
+      continue-on-error: true
+      run: make e2e-deployed
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        E2E_USERNAME: ${{ inputs.e2e-username }}
+        E2E_PASSWORD: ${{ inputs.e2e-password }}
+
+    - name: Upload Report
+      if: steps.e2e.outcome == 'failure'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-name }}
+        path: ${{ inputs.report-path }}
+        if-no-files-found: ignore
+        retention-days: 14

@@ -239,11 +239,39 @@ has the assumed role's AWS credentials and the exported `CODEARTIFACT_AUTH_TOKEN
 failure it uploads `apps/web/playwright-report` as the `container-e2e-playwright-report`
 artifact. Enable it only in repositories whose Makefile defines `e2e-container`.
 
-#### JavaScript Deployed E2E
+#### Application Publish
+For container applications that version with commitizen. Releases, then pushes the image,
+opens the `image_tag` pull request in the infra repository and attaches `contracts/` to a
+GitHub release. It runs no checks, so require them on pull requests
+(`Quality Gate / Core` and `Quality Gate / Container E2E`).
+
+```yaml
+# .github/workflows/merge.yml
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish:
+    name: Publish
+    permissions:
+      contents: write
+      id-token: write
+    uses: 24dlong/github-actions-library/.github/workflows/application-publish.yml@v7
+    secrets:
+      github-app-private-key: ${{ secrets.GH_WORKFLOWS_APP_PRIVATE_KEY }}
+```
+
+Variables: `ECR_REPOSITORY_URI`, `AWS_ROLE_ARN_ECR_PUSH`, `INFRA_REPOSITORY_OWNER`,
+`INFRA_REPOSITORY_NAME` and, at repository level, `GH_WORKFLOWS_APP_CLIENT_ID`.
+
+#### Deployed E2E
 Post-deploy gate for GitOps-deployed applications. Call it after the deploy job
 (`needs:`). For each environment whose `deployed.json` changed it checks out the
-application repository at `v<image_tag>` (the `image_tag` in
-`environments/<env>/terraform.tfvars`) and runs `make e2e-deployed` against the live site.
+application repository at `<tag-prefix><image_tag>` (the `image_tag` in
+`environments/<env>/terraform.tfvars`), installs it (`make setup-env install`, with a
+CodeArtifact login first when configured) and runs `make e2e-deployed` against the live site.
 It reports `Targets` and `Deployed E2E | <environment>`.
 
 ```yaml
@@ -259,9 +287,10 @@ jobs:
       id-token: write
       contents: read
       pull-requests: read
-    uses: 24dlong/github-actions-library/.github/workflows/javascript-deployed-e2e.yml@v7
+    uses: 24dlong/github-actions-library/.github/workflows/deployed-e2e.yml@v7
     with:
       app-repository: my-org/my-app
+      tag-prefix: v
       github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
     secrets:
       github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -269,11 +298,16 @@ jobs:
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
 ```
 
-Per GitHub Environment `<env>`: variables `BASE_URL` and `E2E_USERNAME`,
+An application that needs no CodeArtifact and no test user grants only `contents: read` and
+`pull-requests: read`, passes neither `E2E_PASSWORD` nor, if its tags are the plain version,
+`tag-prefix`.
+
+Per GitHub Environment `<env>`: variable `BASE_URL` and, if the tests sign in, variable `E2E_USERNAME` and
 secret `E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand).
 The caller must pass `E2E_PASSWORD` by name as shown: the job selects the Environment, so
 its value comes from there, but without the pass-through the secret resolves to an empty
-string. The
+string. CodeArtifact is used when the
+repository variable `AWS_CODE_ARTIFACT_DOMAIN` is set; the
 CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
 Environment, and the GitHub App must be installed on both repositories (contents read on
 the application; contents and pull request write on the caller).
@@ -626,6 +660,18 @@ with:
 
 The GitHub App must be able to bypass branch protection on the target branch, push
 commits, and create tags.
+
+#### GitHub Release
+Creates a GitHub release with generated notes for an existing tag and attaches `files`
+(paths or globs; one that matches nothing is ignored). Checks out the repository itself.
+The job needs `contents: write`.
+
+```yaml
+- uses: 24dlong/github-actions-library/actions/github/release@v7
+  with:
+    tag: 1.2.3
+    files: contracts/* # optional
+```
 
 #### Pull Request and Publish Workflows
 Reusable workflows wrapping the two actions above, for any repository whose checks run
