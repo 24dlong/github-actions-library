@@ -50,14 +50,7 @@ runs:
         codeartifact-registry-namespace: ${{ inputs.codeartifact-registry-namespace }}
 
     - name: Run Container E2E
-      run: make e2e-container
-      shell: bash
-
-    - name: Upload Playwright Report
-      if: failure()
-      uses: actions/upload-artifact@v7
+      uses: 24dlong/github-actions-library/actions/container-e2e/run@v7
       with:
-        name: container-e2e-playwright-report
-        path: ${{ inputs.report-path }}
-        if-no-files-found: ignore
-        retention-days: 7
+        report-path: ${{ inputs.report-path }}
+        report-name: container-e2e-playwright-report

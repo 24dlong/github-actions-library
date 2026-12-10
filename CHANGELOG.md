@@ -1,3 +1,60 @@
+## 7.14.0 (2026-12-10)
+
+
+- feat: add Application Publish and Deployed E2E workflows (#135)
+- application-publish.yml versions with commitizen, pushes the image, opens the
+image_tag pull request and creates a GitHub release. deployed-e2e.yml tests
+a live deployment and opens the rollback pull request on failure.
+- deployed-e2e.yml replaces javascript-deployed-e2e.yml and
+actions/javascript/deployed-e2e. CodeArtifact is used when
+AWS_CODE_ARTIFACT_DOMAIN is set, and JavaScript callers pass tag-prefix: v.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+## 7.13.1 (2026-12-10)
+
+
+- fix(pull-request): keep the jobs thin and leave contract checks to lint (#136)
+- Container E2E is a single action step, and actions/container-e2e/run holds the
+run-and-report steps it shares with the JavaScript action.
+- Remove the contracts input and Contracts job added in 7.13.0: a repository's
+extra check belongs in make lint, and no repository passed the input. The
+generic quality gate now checks out full history so lint can compare against
+the base branch.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+## 7.13.0 (2026-12-09)
+
+
+- feat(pull-request): add optional Container E2E and Contracts jobs (#134)
+- pull-request.yml gains container-e2e and contracts inputs, both off by
+default. The container test steps move to actions/container-e2e, which the
+JavaScript container E2E action now uses too.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+## 7.12.0 (2026-12-09)
+
+
+- feat(tfvars-bump-pr): distinguishable rollback PRs (#133)
+- * feat(tfvars-bump-pr): add pr-title, pr-description and branch-prefix inputs
+- The deployed E2E rollback PR now has its own title, a ROLLBACK description and a
+rollback/ branch prefix, so it is easy to tell from a normal bump.
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- * fix(e2e): use a conventional commit type as the rollback branch prefix
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
+## 7.11.3 (2026-12-09)
+
+
+- fix(e2e): declare E2E_PASSWORD so the caller can pass the Environment secret (#132)
+- * fix(e2e): declare E2E_PASSWORD so the caller can pass the Environment secret
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- * docs(e2e): explain why E2E_PASSWORD is not kebab-case
+- Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.11.2 (2026-12-09)
 
 

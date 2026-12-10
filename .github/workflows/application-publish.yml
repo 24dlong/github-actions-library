@@ -1,0 +1,102 @@
+# Reusable publish workflow for application repositories deployed as a container
+# image, versioned with commitizen. Not run in this repository: on.workflow_call
+# only.
+#
+# It runs no checks: the pull request's required checks are the gate.
+#
+# 1. release: publish.yml (commitizen version and tag).
+# 2. publish: only when a version was released. Builds and pushes the image
+#    tagged with that version (build arg VERSION), opens an image_tag bump pull
+#    request in the infra repository, and creates a GitHub release with the
+#    files in contracts/ attached.
+#
+# With a caller job named Publish, the checks are Publish / Release / Publish and
+# Publish / Publish.
+#
+# Reads these caller repository (or GitHub Environment) variables:
+#   ECR_REPOSITORY_URI, AWS_ROLE_ARN_ECR_PUSH, INFRA_REPOSITORY_OWNER,
+#   INFRA_REPOSITORY_NAME, GH_WORKFLOWS_APP_CLIENT_ID (repository level)
+#
+# The caller job must grant `contents: write` and `id-token: write`.
+#
+# JavaScript applications use javascript-application-publish.yml.
+
+name: Application Publish
+
+on:
+  workflow_call:
+    inputs:
+      dockerfile:
+        description: Path to the Dockerfile, relative to the repository root.
+        required: false
+        type: string
+        default: Dockerfile
+      context:
+        description: Docker build context, relative to the repository root.
+        required: false
+        type: string
+        default: .
+      platform:
+        description: Target image platform. Must match the Lambda function's architecture.
+        required: false
+        type: string
+        default: linux/arm64
+      runs-on:
+        description: Runner for the image build. Use an arm64 runner for linux/arm64 images.
+        required: false
+        type: string
+        default: ubuntu-24.04-arm
+      environment:
+        description: GitHub Environment and infra environment to deploy.
+        required: false
+        type: string
+        default: production
+    secrets:
+      github-app-private-key:
+        description: Private key of the GitHub App installed on this and the infra repository.
+        required: true
+    outputs:
+      version:
+        description: Released version, empty if nothing was released.
+        value: ${{ jobs.release.outputs.version }}
+
+jobs:
+  release:
+    name: Release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
+    secrets:
+      github-app-private-key: ${{ secrets.github-app-private-key }}
+
+  publish:
+    name: Publish
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ${{ inputs.runs-on }}
+    environment: ${{ inputs.environment }}
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: 24dlong/github-actions-library/actions/application/publish@v7
+        with:
+          version: ${{ needs.release.outputs.version }}
+          dockerfile: ${{ inputs.dockerfile }}
+          context: ${{ inputs.context }}
+          platform: ${{ inputs.platform }}
+          build-args: VERSION=${{ needs.release.outputs.version }}
+          ecr-repository-uri: ${{ vars.ECR_REPOSITORY_URI }}
+          ecr-aws-role-to-assume: ${{ vars.AWS_ROLE_ARN_ECR_PUSH }}
+          infra-repository-owner: ${{ vars.INFRA_REPOSITORY_OWNER }}
+          infra-repository: ${{ vars.INFRA_REPOSITORY_NAME }}
+          environment: ${{ inputs.environment }}
+          github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
+
+      - uses: 24dlong/github-actions-library/actions/github/release@v7
+        with:
+          tag: ${{ needs.release.outputs.version }}
+          files: contracts/*

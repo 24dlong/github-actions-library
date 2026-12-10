@@ -1,0 +1,67 @@
+name: Application Deployed Tags
+description: >-
+  For each environment whose environments/<env>/deployed.json changed, reads the
+  `image_tag` in environments/<env>/terraform.tfvars and the previous different
+  one in its git history. Environments with no `image_tag` are skipped. Checks
+  out the infra repository itself.
+
+inputs:
+  github-token:
+    description: Token used to list changed files via the GitHub API.
+    required: true
+
+outputs:
+  matrix:
+    description: >-
+      {"include":[{"environment":"<env>","image_tag":"<tag>","previous_tag":"<tag or empty>"}]},
+      suitable for strategy.matrix.
+    value: ${{ steps.targets.outputs.matrix }}
+  any:
+    description: "true if at least one environment has a deployed image."
+    value: ${{ steps.targets.outputs.any }}
+
+runs:
+  using: composite
+  steps:
+    # Same detection deploy.yml uses, so the gate covers exactly the
+    # environments that were just applied. Checks the repository out.
+    - name: Detect Applied Environments
+      id: detect
+      uses: 24dlong/github-actions-library/actions/terraform/detect-deploy-targets@v7
+      with:
+        github-token: ${{ inputs.github-token }}
+
+    # Needs history to find the previous image_tag for the rollback.
+    - name: Fetch History
+      run: git fetch --unshallow --quiet || true
+      shell: bash
+
+    - name: Resolve Image Tags
+      id: targets
+      shell: bash
+      env:
+        DETECTED: ${{ steps.detect.outputs.matrix }}
+      run: |
+        set -euo pipefail
+        read_tag() { sed -n 's/^[[:space:]]*image_tag[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' | head -n1; }
+        include='[]'
+        for env_name in $(jq -r '.include[].environment' <<<"$DETECTED"); do
+          tfvars="environments/${env_name}/terraform.tfvars"
+          tag="$(read_tag < "$tfvars")"
+          if [ -z "$tag" ]; then
+            echo "::notice::${tfvars} has no image_tag, nothing is deployed. Skipping E2E for ${env_name}."
+            continue
+          fi
+          previous=""
+          for commit in $(git log --format=%H -- "$tfvars"); do
+            candidate="$(git show "${commit}:${tfvars}" | read_tag)"
+            if [ -n "$candidate" ] && [ "$candidate" != "$tag" ]; then
+              previous="$candidate"
+              break
+            fi
+          done
+          include="$(jq -c --arg e "$env_name" --arg t "$tag" --arg p "$previous" \
+            '. + [{environment: $e, image_tag: $t, previous_tag: $p}]' <<<"$include")"
+        done
+        echo "matrix=$(jq -c '{include: .}' <<<"$include")" >> "$GITHUB_OUTPUT"
+        echo "any=$(jq -r 'length > 0' <<<"$include")" >> "$GITHUB_OUTPUT"

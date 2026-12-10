@@ -1,0 +1,34 @@
+name: Container E2E
+description: >-
+  Checks out the repository, installs its tools (`make setup-env`) and runs its
+  container end-to-end tests (actions/container-e2e/run). Not specific to any
+  language. JavaScript repositories use actions/javascript/container-e2e. Needs
+  Docker on the runner.
+
+inputs:
+  report-path:
+    description: >-
+      Path of a test report, relative to the repository root, uploaded as an
+      artifact when the run fails. Empty uploads nothing.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the uploaded report artifact.
+    required: false
+    default: container-e2e-report
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+
+    - name: Setup Environment
+      run: make setup-env
+      shell: bash
+
+    - name: Run Container E2E
+      uses: 24dlong/github-actions-library/actions/container-e2e/run@v7
+      with:
+        report-path: ${{ inputs.report-path }}
+        report-name: ${{ inputs.report-name }}

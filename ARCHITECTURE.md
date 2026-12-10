@@ -112,8 +112,9 @@ Rules of thumb:
    installed `node_modules`), it is an action.
 3. If a reviewer should see the result as a named PR check, it is a **job** in a reusable
    workflow.
-4. Put the *logic* in actions and the *shape* in workflows. A reusable workflow is mostly
-   `uses:` lines plus the plumbing that only a job can do.
+4. Put the *logic* in actions and the *shape* in workflows. A job's steps are `uses:`
+   lines, not `run:`; everything else in a reusable workflow is the plumbing that only a
+   job can do. The Expo publish workflow's inline steps predate this rule.
 
 Both are kept: the composite actions are the stable low-level API, and the reusable
 workflows are the standard pipelines built from them.
@@ -128,9 +129,10 @@ lets one generic workflow serve many technologies.
 | `setup-env` | Generic quality gate, JavaScript setup, Terraform actions | Install the tools this repo needs (runtime versions, linters, pre-commit) |
 | `install` | JavaScript setup | Install dependencies |
 | `registry-auth` | JavaScript (via `install`, and the upgrade actions) | Authenticate to the package registry (CodeArtifact) using the token the setup action exports |
-| `lint` | Generic and JavaScript quality gates | Static checks |
+| `lint` | Generic and JavaScript quality gates | Static checks. In the generic gate the checkout has full history, so it may compare against `origin/<default branch>` |
 | `test` | Generic and JavaScript quality gates | Tests. **Optional in the generic gate** (skipped when the target is absent); required by the JavaScript gate |
 | `build` | JavaScript quality gate | Verify the project builds |
+| `e2e-container` | `actions/container-e2e/run` (`Container E2E`) | Build the production image and test it with external services stubbed. Optional |
 | `publish` | `actions/javascript/publish` | Create the release. Receives `GITHUB_TOKEN`; the generic `publish.yml` uses commitizen instead and needs no target |
 | `package` | `actions/javascript/expo/build` | Produce the deployable artifact. Required only for `expo-application-publish.yml`. Receives `PLATFORM` (`ios` or `android`), `PROFILE`, optional `OUTPUT` (exact path), and optional `OUTPUT_DIR` (directory; the Makefile chooses the filename from the build profile and writes `<dir>/.artifact-path`) |
 | `submit` | `actions/javascript/expo/submit` | Submit a built artifact and return without waiting for the store (`--no-wait`). Required only for `expo-application-publish.yml`. Receives `PLATFORM` and `ARTIFACT` (path relative to the app directory) |
@@ -138,7 +140,7 @@ lets one generic workflow serve many technologies.
 | `release-notes`, `metadata`, `handoff` | `expo-application-publish.yml` (inline steps) | Optional store handoff targets for Expo apps; the workflow skips or degrades without them. `release-notes` turns the GitHub release body (`RELEASE_BODY_FILE`) into store notes (`RELEASE_NOTES_FILE`); `metadata` pushes the store listing; `handoff` prints a markdown checklist for the job summary |
 | `fingerprint`, `update` | `actions/javascript/expo/fingerprint`, `expo-application-publish.yml` (`Update` job) | Optional, as a pair. `fingerprint` (`PLATFORM`, `APP_VERSION`) prints the native fingerprint, the hash a build embeds as its runtime version; it must be equal before and after prebuild and independent of `APP_VERSION`. `update` (`PLATFORM` = `ios`, `android` or `all`, `MESSAGE`) publishes an OTA update for builds with that fingerprint. Without both, every change builds natively |
 | `plan`, `apply` | Terraform actions | Plan and apply an environment (`ENV`, `INFRA_DIR`, `PLAN_FILE`, `TF_FLAGS`) |
-| `e2e-deployed` | `actions/javascript/deployed-e2e` (`javascript-deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
+| `e2e-deployed` | `actions/application/deployed-e2e` (`deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
 
 Why `make`:
 
@@ -194,6 +196,11 @@ Two firm rules:
 2. **Do not grow a workflow with flags for every stack.** If you are about to add the
    third stack-specific boolean to a generic workflow, create a stack workflow instead.
 
+One exception: `deployed-e2e.yml` serves JavaScript applications too. They differ only
+in how the test run installs and signs in, while the gate and rollback are identical, so
+CodeArtifact is switched on by a repository variable and the test job takes the caller's
+permissions instead of declaring its own.
+
 Before creating a new workflow, check whether the real need is only a `make` target. Most
 "we need a different workflow" requests are.
 
@@ -205,14 +212,15 @@ Some checks only apply to some repositories (Expo, Visual Tests). We model them 
 Use an **input** when all of these hold:
 
 - The check is **additive**: it runs alongside the existing jobs and does not change them.
-- It needs the **same permissions and credentials** as the existing jobs.
+- It needs no **permissions or credentials** beyond what the existing jobs need.
 - It can be switched by a **non-secret input** (a boolean or a string).
 - It produces a **stable, named check** that is simply skipped when off.
 
 Create a **new workflow** when any of these hold:
 
 - It changes **ordering or gating** of the existing jobs in a way callers cannot toggle.
-- It needs **different permissions, runner, or environment**.
+- It would change the **permissions, runner, or environment** of the existing jobs. An
+  optional job may declare its own runner, as `Container E2E` does.
 - Turning it on would require a **different set of inputs and secrets** altogether.
 - The toggles are multiplying (flag soup). Two or three independent booleans is the limit
   before a workflow becomes hard to reason about.
@@ -386,6 +394,8 @@ When you change a name, search the admin repository for the old one.
   breaking pull request.
 - **Exception: local calls between reusable workflows** (`./.github/workflows/publish.yml`)
   resolve at the same commit as the caller, so they never skew.
+- **A publish workflow does not call a pull request workflow.** The pull request's required
+  checks, on an up-to-date branch, are the gate.
 - A new major tag does not exist until the release job creates it. That is why a major
   upgrade ships in two steps: the breaking pull request, then a follow-up that moves the
   library's own pipelines and spokes to the new tag.

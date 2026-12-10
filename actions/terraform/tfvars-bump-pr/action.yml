@@ -37,6 +37,22 @@ inputs:
     description: Branch of the target repository the pull request should target.
     required: false
     default: main
+  pr-title:
+    description: >-
+      Pull request title, also used as the commit message. Defaults to
+      "chore(deploy): bump <environment> <variable>".
+    required: false
+    default: ''
+  pr-description:
+    description: Text placed above the generated pull request body. Optional.
+    required: false
+    default: ''
+  branch-prefix:
+    description: >-
+      Prefix of the pull request branch (`<prefix>/<environment>/<variable>/<hash>`),
+      so different callers do not share branches. Defaults to "bump".
+    required: false
+    default: bump
 
 outputs:
   pr-number:
@@ -82,6 +98,9 @@ runs:
         VARIABLE: ${{ inputs.variable }}
         VALUE: ${{ inputs.value }}
         BASE_BRANCH: ${{ inputs.base-branch }}
+        PR_TITLE: ${{ inputs.pr-title }}
+        PR_DESCRIPTION: ${{ inputs.pr-description }}
+        BRANCH_PREFIX: ${{ inputs.branch-prefix }}
       run: |
         set -euo pipefail
 
@@ -122,7 +141,7 @@ runs:
         fi
 
         VALUE_HASH="$(printf '%s' "$VALUE" | sha256sum | cut -c1-12)"
-        BRANCH_NAME="bump/${ENVIRONMENT}/${VARIABLE}/${VALUE_HASH}"
+        BRANCH_NAME="${BRANCH_PREFIX}/${ENVIRONMENT}/${VARIABLE}/${VALUE_HASH}"
 
         EXISTING_PR_NUMBER="$(gh pr list --head "$BRANCH_NAME" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
         if [ -n "$EXISTING_PR_NUMBER" ]; then
@@ -134,6 +153,12 @@ runs:
           exit 0
         fi
 
+        PR_TITLE="${PR_TITLE:-chore(deploy): bump ${ENVIRONMENT} ${VARIABLE}}"
+        BODY_INTRO=""
+        if [ -n "$PR_DESCRIPTION" ]; then
+          BODY_INTRO="${PR_DESCRIPTION}"$'\n\n'
+        fi
+
         RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
         git config user.name "github-actions[bot]"
@@ -141,15 +166,15 @@ runs:
 
         git checkout -b "$BRANCH_NAME"
         git add "$TFVARS_FILE"
-        git commit -m "chore(deploy): bump ${ENVIRONMENT} ${VARIABLE}"
+        git commit -m "$PR_TITLE"
         # The branch is owned by this action; a leftover from a failed run is safe to replace.
         git push --force origin "$BRANCH_NAME"
 
         PR_URL="$(gh pr create \
           --base "$BASE_BRANCH" \
           --head "$BRANCH_NAME" \
-          --title "chore(deploy): bump ${ENVIRONMENT} ${VARIABLE}" \
-          --body "Sets \`${VARIABLE}\` in \`${TFVARS_FILE}\` to:
+          --title "$PR_TITLE" \
+          --body "${BODY_INTRO}Sets \`${VARIABLE}\` in \`${TFVARS_FILE}\` to:
 
         \`\`\`
         ${VALUE}
