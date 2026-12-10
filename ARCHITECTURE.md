@@ -112,8 +112,9 @@ Rules of thumb:
    installed `node_modules`), it is an action.
 3. If a reviewer should see the result as a named PR check, it is a **job** in a reusable
    workflow.
-4. Put the *logic* in actions and the *shape* in workflows. A reusable workflow is mostly
-   `uses:` lines plus the plumbing that only a job can do.
+4. Put the *logic* in actions and the *shape* in workflows. A job's steps are `uses:`
+   lines, not `run:`; everything else in a reusable workflow is the plumbing that only a
+   job can do. The Expo publish workflow's inline steps predate this rule.
 
 Both are kept: the composite actions are the stable low-level API, and the reusable
 workflows are the standard pipelines built from them.
@@ -128,11 +129,10 @@ lets one generic workflow serve many technologies.
 | `setup-env` | Generic quality gate, JavaScript setup, Terraform actions | Install the tools this repo needs (runtime versions, linters, pre-commit) |
 | `install` | JavaScript setup | Install dependencies |
 | `registry-auth` | JavaScript (via `install`, and the upgrade actions) | Authenticate to the package registry (CodeArtifact) using the token the setup action exports |
-| `lint` | Generic and JavaScript quality gates | Static checks |
+| `lint` | Generic and JavaScript quality gates | Static checks. In the generic gate the checkout has full history, so it may compare against `origin/<default branch>` |
 | `test` | Generic and JavaScript quality gates | Tests. **Optional in the generic gate** (skipped when the target is absent); required by the JavaScript gate |
 | `build` | JavaScript quality gate | Verify the project builds |
-| `e2e-container` | `actions/container-e2e` (`Container E2E`) | Build the production image and test it with external services stubbed. Optional |
-| `contracts-check` | `pull-request.yml` (`Contracts`) | Fail on an unmarked breaking change to the repository's API contracts. Receives `BASE_REF` and `PR_TITLE`. Optional |
+| `e2e-container` | `actions/container-e2e/run` (`Container E2E`) | Build the production image and test it with external services stubbed. Optional |
 | `publish` | `actions/javascript/publish` | Create the release. Receives `GITHUB_TOKEN`; the generic `publish.yml` uses commitizen instead and needs no target |
 | `package` | `actions/javascript/expo/build` | Produce the deployable artifact. Required only for `expo-application-publish.yml`. Receives `PLATFORM` (`ios` or `android`), `PROFILE`, optional `OUTPUT` (exact path), and optional `OUTPUT_DIR` (directory; the Makefile chooses the filename from the build profile and writes `<dir>/.artifact-path`) |
 | `submit` | `actions/javascript/expo/submit` | Submit a built artifact and return without waiting for the store (`--no-wait`). Required only for `expo-application-publish.yml`. Receives `PLATFORM` and `ARTIFACT` (path relative to the app directory) |

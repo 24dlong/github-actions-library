@@ -1,8 +1,9 @@
-name: Container E2E Run
+name: Container E2E
 description: >-
-  Runs the repository's `make e2e-container` target, which builds the production
-  container image and tests it with every external service stubbed. Check out
-  and set up the repository first. Needs Docker on the runner.
+  Checks out the repository, installs its tools (`make setup-env`) and runs its
+  container end-to-end tests (actions/container-e2e/run). Not specific to any
+  language. JavaScript repositories use actions/javascript/container-e2e. Needs
+  Docker on the runner.
 
 inputs:
   report-path:
@@ -19,15 +20,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Run Container E2E
-      run: make e2e-container
+    - name: Checkout Code
+      uses: actions/checkout@v7
+
+    - name: Setup Environment
+      run: make setup-env
       shell: bash
 
-    - name: Upload Report
-      if: failure() && inputs.report-path != ''
-      uses: actions/upload-artifact@v7
+    - name: Run Container E2E
+      uses: 24dlong/github-actions-library/actions/container-e2e/run@v7
       with:
-        name: ${{ inputs.report-name }}
-        path: ${{ inputs.report-path }}
-        if-no-files-found: ignore
-        retention-days: 7
+        report-path: ${{ inputs.report-path }}
+        report-name: ${{ inputs.report-name }}

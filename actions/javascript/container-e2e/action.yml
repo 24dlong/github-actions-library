@@ -50,7 +50,7 @@ runs:
         codeartifact-registry-namespace: ${{ inputs.codeartifact-registry-namespace }}
 
     - name: Run Container E2E
-      uses: 24dlong/github-actions-library/actions/container-e2e@v7
+      uses: 24dlong/github-actions-library/actions/container-e2e/run@v7
       with:
         report-path: ${{ inputs.report-path }}
         report-name: container-e2e-playwright-report
