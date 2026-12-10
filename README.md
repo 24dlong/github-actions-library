@@ -72,7 +72,6 @@ here names its jobs `Core`, `Expo` and `Visual Tests`, and callers name their jo
 | `Quality Gate / Expo` | `javascript-pull-request.yml` with `expo-working-directory` set |
 | `Quality Gate / Visual Tests` | `javascript-pull-request.yml` with `visual-tests: true` |
 | `Quality Gate / Container E2E` | `pull-request.yml` or `javascript-pull-request.yml` with `container-e2e: true` |
-| `Quality Gate / Contracts` | `pull-request.yml` with `contracts: true` |
 
 ```yaml
 jobs:
@@ -633,13 +632,9 @@ Reusable workflows wrapping the two actions above, for any repository whose chec
 through make. They install no language runtime: install tools in `make setup-env` (for
 example with `mise`).
 
-`pull-request.yml` always runs `Core`. Two jobs are off by default:
-
-- `container-e2e: true` adds `Container E2E`, which runs `make setup-env` and then
-  `make e2e-container` on an arm64 runner.
-- `contracts: true` adds `Contracts`, which runs
-  `make contracts-check BASE_REF=origin/<base>` on pull requests. The pull request title
-  is in `PR_TITLE`.
+`pull-request.yml` always runs `Core`, with full git history so `make lint` can compare
+against the base branch. `container-e2e: true` adds `Container E2E`, which runs
+`make setup-env` and then `make e2e-container` on an arm64 runner.
 
 Name the caller job `Quality Gate`.
 
@@ -681,6 +676,19 @@ jobs:
 ```
 
 ### Actions for Container Images
+#### Container E2E
+`actions/container-e2e` checks out the repository, runs `make setup-env`, then runs
+`make e2e-container` and uploads `report-path` when it fails. Needs Docker on the runner.
+
+```yaml
+- uses: 24dlong/github-actions-library/actions/container-e2e@v7
+  with:
+    report-path: playwright-report # optional, uploads nothing when empty
+```
+
+`actions/container-e2e/run` is the run-and-upload part alone, for a job that has already
+checked out and set up the repository, as `actions/javascript/container-e2e` does.
+
 #### Publish Image to ECR
 Builds a single-platform image with Docker Buildx and pushes it to Amazon ECR using
 GitHub OIDC. Outputs the pushed `image-tag`, its `digest`, and a digest-pinned
