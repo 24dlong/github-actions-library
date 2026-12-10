@@ -1,3 +1,15 @@
+## 7.13.1 (2026-12-10)
+
+
+- fix(pull-request): keep the jobs thin and leave contract checks to lint (#136)
+- Container E2E is a single action step, and actions/container-e2e/run holds the
+run-and-report steps it shares with the JavaScript action.
+- Remove the contracts input and Contracts job added in 7.13.0: a repository's
+extra check belongs in make lint, and no repository passed the input. The
+generic quality gate now checks out full history so lint can compare against
+the base branch.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.13.0 (2026-12-09)
 
 
