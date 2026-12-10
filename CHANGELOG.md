@@ -1,3 +1,15 @@
+## 7.14.0 (2026-12-10)
+
+
+- feat: add Application Publish and Deployed E2E workflows (#135)
+- application-publish.yml versions with commitizen, pushes the image, opens the
+image_tag pull request and creates a GitHub release. deployed-e2e.yml tests
+a live deployment and opens the rollback pull request on failure.
+- deployed-e2e.yml replaces javascript-deployed-e2e.yml and
+actions/javascript/deployed-e2e. CodeArtifact is used when
+AWS_CODE_ARTIFACT_DOMAIN is set, and JavaScript callers pass tag-prefix: v.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.13.1 (2026-12-10)
 
 
