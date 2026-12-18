@@ -808,6 +808,7 @@ with:
   github-token: ${{ secrets.GITHUB_TOKEN }}
   ref: ${{ needs.changes.outputs.production-ref }} # optional
   var-file: environments/production/terraform.tfvars # optional
+  terraform-secrets: ${{ secrets.TERRAFORM_SECRETS }} # optional
 ```
 
 `ref` is a git branch, tag, or SHA to check out before planning. Omit it to use the
@@ -820,6 +821,11 @@ value. Omit it to use the Makefile's default. Terraform variable overrides belon
 `.tfvars` file (reviewable in the plan output itself) rather than as GitHub
 Environment variables -- see the Terraform GitOps Deploy section below for why
 backend/role configuration is treated differently.
+
+`terraform-secrets` is provider credentials as `KEY=VALUE` lines (for example
+`NEON_API_KEY=...`), exported masked to the steps that run `make`. See
+[Terraform secrets](#terraform-secrets) below. Plan, Apply and the two destroy actions all take
+it, because a provider authenticates at apply time too.
 
 #### Terraform Apply
 Resolves the pull request merged into the triggering commit, finds the matching
@@ -1111,6 +1117,45 @@ jobs:
 
 No GitHub App secrets. Caller must grant `id-token: write` (OIDC),
 `contents: read`, and `actions: write` (plan artifact).
+
+#### Terraform secrets
+Some Terraform providers read a credential from the environment (the Neon provider reads
+`NEON_API_KEY`). `deploy.yml` and `destroy.yml` take one optional secret for all of them:
+`TERRAFORM_SECRETS`, holding `KEY=VALUE` lines, one credential per line:
+
+```
+NEON_API_KEY=napi_...
+```
+
+- **Secrets only.** Region, sizes, names, the image tag and state coordinates stay in
+  `environments/<env>/terraform.tfvars` and the Terraform variables, in git, where a change
+  shows in the plan. A new credential is a new line in the secret; no workflow change.
+- **A GitHub Environment secret, per environment.** Create `TERRAFORM_SECRETS` on each
+  `<env>` Environment (Settings, Environments). The deploy and destroy jobs already select
+  that Environment, so each environment's own value applies: a second environment can use
+  another Neon organization or other credentials.
+- **The caller must pass it by name**, as with `E2E_PASSWORD`:
+
+  ```yaml
+  secrets:
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+    TERRAFORM_SECRETS: ${{ secrets.TERRAFORM_SECRETS }}
+  ```
+
+  The name is upper snake case because it must equal the Environment secret's name. A
+  caller that does not pass it, or an Environment without it, gets an **empty string and no
+  error**: that is the failure behind the `E2E_PASSWORD` fix (commit `0a5574b`). Pass it in
+  every caller that plans, applies or destroys: `pull-request-deploy.yml` (plan),
+  `merge-deploy.yml` (apply) and `terraform-destroy.yml`.
+- **Fail fast.** `terraform-secrets-required: true` (a non-secret input; a job `if:` cannot
+  read secrets) stops the run at its first step with "TERRAFORM_SECRETS is empty" instead of a
+  provider authentication error halfway through a plan. Set it where the config needs a key.
+- **Masked.** The composite action `actions/terraform/export-secrets` masks every value
+  (the runner only masks the whole secret, not the pieces of it) before exporting it, and never
+  prints a value. A malformed line fails with its number, not its content.
+- **Who cannot read it.** Dependabot and fork pull requests get no secrets, so a plan there has
+  no credentials; the deploy pull requests are opened by a GitHub App from inside the repository.
+- Existing callers are unaffected: the secret is optional.
 
 #### Terraform Plan Destroy / Apply Destroy
 Composites used by the destroy reusable workflow. Prefer calling the

@@ -1,0 +1,73 @@
+name: Export Terraform Secrets
+description: >-
+  Exports provider credentials to the later steps of the job, masked, so Terraform's
+  providers read them from the environment (for example NEON_API_KEY). Takes one secret
+  holding KEY=VALUE lines, one credential per line. Secrets only: non-secret
+  configuration belongs in the committed environments/<env>/terraform.tfvars.
+  Used by the plan, apply, plan-destroy and apply-destroy actions; you rarely call it yourself.
+
+inputs:
+  terraform-secrets:
+    description: >-
+      KEY=VALUE lines, one per credential (blank lines and lines starting with # are
+      ignored). Pass the GitHub Environment secret TERRAFORM_SECRETS. A value is the whole
+      rest of its line, so it cannot span lines. Empty exports nothing.
+    required: false
+    default: ""
+  required:
+    description: >-
+      "true" fails the step when terraform-secrets is empty, with a message that names the
+      likely cause. Set it from a non-secret workflow input: a job `if:` cannot read secrets,
+      so this is how a missing secret is caught before Terraform fails with an obscure
+      authentication error.
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Export secrets
+      shell: bash
+      env:
+        # An input, passed through the environment: never interpolated into the script.
+        SECRET_LINES: ${{ inputs.terraform-secrets }}
+        REQUIRED: ${{ inputs.required }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "${SECRET_LINES//[[:space:]]/}" ]; then
+          if [ "$REQUIRED" = "true" ]; then
+            {
+              echo "TERRAFORM_SECRETS is empty."
+              echo "Set a secret named TERRAFORM_SECRETS on this GitHub Environment, and make"
+              echo "sure the calling workflow passes it by name (TERRAFORM_SECRETS: the secret"
+              echo "of that name), or it resolves to an empty string with no error."
+            } >&2
+            exit 1
+          fi
+          exit 0
+        fi
+
+        exported=0
+        number=0
+        while IFS= read -r line || [ -n "$line" ]; do
+          number=$((number + 1))
+          line="${line%$'\r'}"
+          trimmed="${line#"${line%%[![:space:]]*}"}"
+          case "$trimmed" in
+            ''|'#'*) continue ;;
+          esac
+          key="${trimmed%%=*}"
+          if [ "$key" = "$trimmed" ] || ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            # Never print the line: it may be a value.
+            echo "terraform-secrets: line ${number} is not KEY=VALUE." >&2
+            exit 1
+          fi
+          value="${trimmed#*=}"
+          # Mask first: the runner only masks the whole secret, not each value in it.
+          echo "::add-mask::${value}"
+          echo "${key}=${value}" >> "$GITHUB_ENV"
+          exported=$((exported + 1))
+        done <<< "$SECRET_LINES"
+
+        echo "Exported ${exported} Terraform secret(s)."

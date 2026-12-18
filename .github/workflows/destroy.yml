@@ -5,6 +5,10 @@
 # environment's read-only plan role, then applies the saved plan with a
 # dedicated destroy role after the `destroy` GitHub Environment's
 # required reviewers approve. Same-run artifact; no GitHub App.
+#
+# A destroy needs the same provider credentials as a deploy. The optional secret
+# TERRAFORM_SECRETS (KEY=VALUE lines, secrets only) is documented in deploy.yml: pass it
+# by name from the caller, or it resolves to an empty string with no error.
 
 name: Terraform Destroy
 
@@ -31,6 +35,18 @@ on:
         description: Exact string the confirmation input must match.
         required: true
         type: string
+      terraform-secrets-required:
+        description: >-
+          Fail at the start if the TERRAFORM_SECRETS secret is empty. See deploy.yml.
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      # Upper snake case: the name must equal the caller's Environment secret.
+      TERRAFORM_SECRETS:
+        description: >-
+          Provider credentials as KEY=VALUE lines, one per line. Secrets only.
+        required: false
 
 jobs:
   confirm:
@@ -77,6 +93,8 @@ jobs:
           environment: ${{ inputs.environment }}
           aws-role-to-assume: ${{ vars.AWS_ROLE_ARN_PLAN }}
           aws-region: ${{ vars.STATE_REGION }}
+          terraform-secrets: ${{ secrets.TERRAFORM_SECRETS }}
+          terraform-secrets-required: ${{ inputs.terraform-secrets-required }}
 
   destroy:
     name: Destroy | ${{ inputs.environment }}
@@ -104,3 +122,5 @@ jobs:
           environment: ${{ inputs.environment }}
           aws-role-to-assume: ${{ vars.AWS_ROLE_ARN_DESTROY }}
           aws-region: ${{ vars.STATE_REGION }}
+          terraform-secrets: ${{ secrets.TERRAFORM_SECRETS }}
+          terraform-secrets-required: ${{ inputs.terraform-secrets-required }}
