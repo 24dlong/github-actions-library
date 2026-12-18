@@ -1,3 +1,12 @@
+## 7.15.0 (2026-12-18)
+
+
+- feat(terraform): pass provider credentials through an optional TERRAFORM_SECRETS secret (#137)
+- deploy.yml, destroy.yml and the terraform plan/apply/plan-destroy/apply-destroy
+actions accept KEY=VALUE lines, masked and exported to Terraform. Secrets only;
+non-secret config stays in terraform.tfvars.
+- Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
+
 ## 7.14.1 (2026-12-10)
 
 
