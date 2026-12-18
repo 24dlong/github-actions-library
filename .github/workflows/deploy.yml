@@ -6,6 +6,15 @@
 # vars and required reviewers apply. Calls terraform/plan or terraform/apply
 # with the pinned sha from deployed.json.
 #
+# Provider credentials (for example NEON_API_KEY) come from one optional secret,
+# TERRAFORM_SECRETS: KEY=VALUE lines, one per credential. Secrets only; all other
+# configuration stays in environments/<env>/terraform.tfvars. Create it as a secret on each
+# GitHub Environment (they differ per environment), and pass it by name from the caller:
+#   TERRAFORM_SECRETS: ${{ secrets.TERRAFORM_SECRETS }}
+# Without that line, or without the Environment secret, it resolves to an empty string
+# with no error (the E2E_PASSWORD lesson). Set `terraform-secrets-required: true` to fail
+# fast, with a clear message, instead.
+#
 # Plan also passes -var-file=environments/<env>/terraform.tfvars: every
 # consumer must keep that file in git for each environment. Backend
 # bucket/key/region and AWS role ARNs stay as GitHub Environment variables
@@ -42,6 +51,14 @@ on:
           Client Id of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
         type: string
+      terraform-secrets-required:
+        description: >-
+          Fail at the start of plan and apply if the TERRAFORM_SECRETS secret is empty, instead
+          of letting Terraform fail later with an authentication error. A job `if:` cannot read
+          secrets, so this is a non-secret switch.
+        required: false
+        type: boolean
+        default: false
     secrets:
       github-token:
         description: >-
@@ -52,6 +69,12 @@ on:
         description: >-
           Private key of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
+      # Upper snake case: the name must equal the caller's Environment secret.
+      TERRAFORM_SECRETS:
+        description: >-
+          Provider credentials as KEY=VALUE lines, one per line (for example NEON_API_KEY=...).
+          Secrets only. Exported masked to Terraform in plan and apply.
+        required: false
 
 jobs:
   detect:
@@ -118,6 +141,8 @@ jobs:
           github-token: ${{ secrets.github-token }}
           ref: ${{ matrix.ref }}
           var-file: ${{ github.workspace }}/environments/${{ matrix.environment }}/terraform.tfvars
+          terraform-secrets: ${{ secrets.TERRAFORM_SECRETS }}
+          terraform-secrets-required: ${{ inputs.terraform-secrets-required }}
 
       - name: Apply
         if: ${{ inputs.command == 'apply' }}
@@ -131,3 +156,5 @@ jobs:
           github-app-private-key: ${{ secrets.github-app-private-key }}
           plan-workflow-file: ${{ inputs.plan-workflow-file }}
           ref: ${{ matrix.ref }}
+          terraform-secrets: ${{ secrets.TERRAFORM_SECRETS }}
+          terraform-secrets-required: ${{ inputs.terraform-secrets-required }}

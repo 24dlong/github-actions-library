@@ -413,6 +413,15 @@ When you change a name, search the admin repository for the old one.
   exactly what the called workflow documents in its header.
 - **Pass secrets explicitly.** Do not use `secrets: inherit`. Each workflow lists the
   secrets it accepts, and callers map them by name. That keeps the contract visible.
+- **Terraform credentials are one optional secret, `TERRAFORM_SECRETS`.** `deploy.yml` and
+  `destroy.yml` accept it (KEY=VALUE lines, secrets only) and the `terraform/*` composite
+  actions export it, masked, through `actions/terraform/export-secrets`. It is a GitHub
+  Environment secret, so each environment can hold different credentials. The name is upper
+  snake case because it must equal that secret's name, and the caller must pass it by name or it
+  resolves to an empty string with no error (the lesson of `E2E_PASSWORD`, commit `0a5574b`).
+  `terraform-secrets-required` is a non-secret boolean that turns that silence into a failure,
+  because a job `if:` cannot read secrets. Everything non-secret stays in the committed
+  `environments/<env>/terraform.tfvars`. See "Terraform secrets" in the README.
 - **Read configuration from repository variables.** Reusable JavaScript workflows read
   the caller repository's `vars` (`AWS_CODE_ARTIFACT_*`, `AWS_ROLE_TO_ASSUME`, ...), so
   callers don't repeat them, and non-secret values are not passed as inputs.
