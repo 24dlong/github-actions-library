@@ -46,6 +46,14 @@ on:
         required: false
         type: string
         default: ubuntu-24.04-arm
+      migration-head-command:
+        description: >-
+          Command that prints the image's database migration head, run in the pushed image.
+          Its result is set as migration_revision next to image_tag in the infra pull request.
+          Empty for an application with no migrations.
+        required: false
+        type: string
+        default: ""
       environment:
         description: GitHub Environment and infra environment to deploy.
         required: false
@@ -88,6 +96,7 @@ jobs:
           context: ${{ inputs.context }}
           platform: ${{ inputs.platform }}
           build-args: VERSION=${{ needs.release.outputs.version }}
+          migration-head-command: ${{ inputs.migration-head-command }}
           ecr-repository-uri: ${{ vars.ECR_REPOSITORY_URI }}
           ecr-aws-role-to-assume: ${{ vars.AWS_ROLE_ARN_ECR_PUSH }}
           infra-repository-owner: ${{ vars.INFRA_REPOSITORY_OWNER }}

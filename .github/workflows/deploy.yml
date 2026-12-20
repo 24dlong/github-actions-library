@@ -15,6 +15,14 @@
 # with no error (the E2E_PASSWORD lesson). Set `terraform-secrets-required: true` to fail
 # fast, with a clear message, instead.
 #
+# Schema changes: when an environment's deployed.json has a `migration` (the Alembic head
+# the release asks for, set with image_tag), `migrate` runs first, on an arm64 runner, and the
+# apply waits for it. It runs the release image's `upgrade --target <migration>`, which only
+# moves forward and skips a database that is already ahead (a rollback). It reads the
+# Environment variables AWS_ROLE_ARN_MIGRATE (a role that can read the migrate secret and
+# pull the image), MIGRATE_SECRET_ID and ECR_REPOSITORY_URI. A failed migration blocks the
+# apply of every environment in the run. Without `migration`, nothing changes.
+#
 # Plan also passes -var-file=environments/<env>/terraform.tfvars: every
 # consumer must keep that file in git for each environment. Backend
 # bucket/key/region and AWS role ARNs stay as GitHub Environment variables
@@ -51,6 +59,19 @@ on:
           Client Id of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
         type: string
+      migrate-runs-on:
+        description: >-
+          Runner for the migrate job. It runs the release image, so it must match the image's
+          architecture.
+        required: false
+        type: string
+        default: ubuntu-24.04-arm
+      migrate-command:
+        description: >-
+          Command in the release image that supports `upgrade --target <revision>`.
+        required: false
+        type: string
+        default: python -m app.platform.migrate
       terraform-secrets-required:
         description: >-
           Fail at the start of plan and apply if the TERRAFORM_SECRETS secret is empty, instead
@@ -86,6 +107,8 @@ jobs:
     outputs:
       matrix: ${{ steps.detect.outputs.matrix }}
       any: ${{ steps.detect.outputs.any }}
+      migrate_matrix: ${{ steps.detect.outputs.migrate_matrix }}
+      migrate_any: ${{ steps.detect.outputs.migrate_any }}
     steps:
       - name: Validate command
         env:
@@ -106,10 +129,42 @@ jobs:
         with:
           github-token: ${{ secrets.github-token }}
 
+  migrate:
+    name: Migrate | ${{ matrix.environment }}
+    needs: detect
+    if: inputs.command == 'apply' && needs.detect.outputs.migrate_any == 'true'
+    runs-on: ${{ inputs.migrate-runs-on }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.detect.outputs.migrate_matrix) }}
+    environment: ${{ matrix.environment }}
+    # The same group as the terraform job: a migration never overlaps an apply.
+    concurrency:
+      group: terraform-deploy-${{ github.repository }}-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Migrate
+        uses: 24dlong/github-actions-library/actions/terraform/migrate@v7
+        with:
+          environment: ${{ matrix.environment }}
+          ref: ${{ matrix.ref }}
+          migration: ${{ matrix.migration }}
+          aws-role-to-assume: ${{ vars.AWS_ROLE_ARN_MIGRATE }}
+          aws-region: ${{ vars.STATE_REGION }}
+          secret-id: ${{ vars.MIGRATE_SECRET_ID }}
+          ecr-repository-uri: ${{ vars.ECR_REPOSITORY_URI }}
+          migrate-command: ${{ inputs.migrate-command }}
+
   terraform:
     name: ${{ inputs.command == 'plan' && format('Plan | {0}', matrix.environment) || format('Apply | {0}', matrix.environment) }}
-    needs: detect
-    if: needs.detect.outputs.any == 'true'
+    needs: [detect, migrate]
+    # `migrate` is skipped for a plan and for a deploy with no migration; a failed one stops the apply.
+    if: >-
+      !cancelled() && needs.detect.outputs.any == 'true'
+      && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

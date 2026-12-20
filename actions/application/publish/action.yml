@@ -33,6 +33,15 @@ inputs:
   ecr-aws-role-to-assume:
     description: ARN of the AWS IAM role allowed to push to the ECR repository.
     required: true
+  migration-head-command:
+    description: >-
+      Command that prints the image's database migration head, run in the pushed image
+      (for example `python -m app.platform.migrate head`). A non-empty result is set as
+      `migration_revision` next to `image_tag` in the infra pull request, so the schema
+      target is reviewed with the image and carried into deployed.json. Leave empty for an
+      application with no migrations.
+    required: false
+    default: ""
   infra-repository-owner:
     description: Owner of the infra repository. Defaults to the calling repository's owner.
     required: false
@@ -104,6 +113,26 @@ runs:
         codeartifact-repository: ${{ inputs.codeartifact-repository }}
         codeartifact-registry-namespace: ${{ inputs.codeartifact-registry-namespace }}
 
+    - name: Read migration head
+      id: migration
+      if: inputs.migration-head-command != ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.ecr-repository-uri }}:${{ steps.image.outputs.image-tag }}
+        HEAD_COMMAND: ${{ inputs.migration-head-command }}
+      run: |
+        set -euo pipefail
+        read -r -a command <<< "$HEAD_COMMAND"
+        # Pulled with the ECR login of the publish step; runs on the image's architecture.
+        output="$(docker run --rm "$IMAGE" "${command[@]}")"
+        head="$(printf '%s\n' "$output" | tail -n1 | tr -d '[:space:]')"
+        if [[ -n "$head" && ! "$head" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+          echo "::error::the migration head command printed something that is not a revision id"
+          exit 1
+        fi
+        echo "Migration head of ${IMAGE}: ${head:-none}"
+        echo "head=${head}" >> "$GITHUB_OUTPUT"
+
     - name: Request Deployment
       id: bump
       uses: 24dlong/github-actions-library/actions/terraform/tfvars-bump-pr@v7
@@ -113,6 +142,7 @@ runs:
         environment: ${{ inputs.environment }}
         variable: image_tag
         value: ${{ steps.image.outputs.image-tag }}
+        extra-variables: ${{ steps.migration.outputs.head != '' && format('migration_revision={0}', steps.migration.outputs.head) || '' }}
         github-app-client-id: ${{ inputs.github-app-client-id }}
         github-app-private-key: ${{ inputs.github-app-private-key }}
 

@@ -413,6 +413,12 @@ When you change a name, search the admin repository for the old one.
   exactly what the called workflow documents in its header.
 - **Pass secrets explicitly.** Do not use `secrets: inherit`. Each workflow lists the
   secrets it accepts, and callers map them by name. That keeps the contract visible.
+- **Release migrations are part of the deploy request, not a startup step.** The target
+  revision rides with `image_tag` (`migration_revision` in `terraform.tfvars`, `migration` in
+  `deployed.json`), a `migrate` job in `deploy.yml` runs the release image's migration command
+  before the apply, and a rollback restores both values and never downgrades. See
+  [Release migrations](#release-migrations) and the decision record in the infra repository
+  that owns the pipeline.
 - **Terraform credentials are one optional secret, `TERRAFORM_SECRETS`.** `deploy.yml` and
   `destroy.yml` accept it (KEY=VALUE lines, secrets only) and the `terraform/*` composite
   actions export it, masked, through `actions/terraform/export-secrets`. It is a GitHub
@@ -501,3 +507,25 @@ These are the facts behind decisions above. They save a re-investigation.
 - **`make install` is a shared cost.** Every setup runs the spoke's whole `install`
   target. Repositories should keep it to dependency installation and move test-only setup
   (such as browser installs) to the target that needs it.
+
+## Release migrations
+
+The contract between the library, an infra repository and an application. The decision, and
+the alternatives considered, are recorded with the pipeline that uses it (for the first
+adopter: `docs/MIGRATIONS.md` in `everyones-a-critic/backend-infra`).
+
+| Step | Piece | Contract |
+| --- | --- | --- |
+| Publish | `application-publish.yml` input `migration-head-command` | A command that runs in the pushed image and prints the head revision on its last line. Empty: no migrations. |
+| Request | `tfvars-bump-pr` input `extra-variables` | `KEY=VALUE` lines set in the same commit as `image_tag`. An empty value sets `""`. |
+| Request | `deployment-pr` input `copy-from-tfvars` | Reads that variable at the requested sha into `deployed.json` as `migration`; omitted if empty. |
+| Deploy | `detect-deploy-targets` | Matrix entries carry `migration`; `migrate_matrix` and `migrate_any` hold only environments with one. |
+| Deploy | `deploy.yml` job `migrate`, action `terraform/migrate` | Runs before the apply, same concurrency group, on `migrate-runs-on`. Needs `AWS_ROLE_ARN_MIGRATE`, `MIGRATE_SECRET_ID`, `ECR_REPOSITORY_URI`. |
+| Rollback | `deployed-tags`, `rollback` | The previous release's `migration_revision` is read from git history and set with the previous `image_tag`. |
+
+The application command (`<migrate-command> upgrade --target <revision>`, default
+`python -m app.platform.migrate`) must: move only forward; succeed without changes when the
+database is already at the head or ahead of the image (a rollback); fail, touching nothing,
+when `<revision>` is not the image's head; be safe to run again; and print no URL or exception
+message. Migrations run before the new image takes traffic, so they must be backward
+compatible (expand, then contract).
