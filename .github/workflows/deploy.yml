@@ -59,6 +59,19 @@ on:
           Client Id of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
         type: string
+      migrate-runs-on:
+        description: >-
+          Runner for the migrate job. It runs the release image, so it must match the image's
+          architecture.
+        required: false
+        type: string
+        default: ubuntu-24.04-arm
+      migrate-command:
+        description: >-
+          Command in the release image that supports `upgrade --target <revision>`.
+        required: false
+        type: string
+        default: python -m app.platform.migrate
       terraform-secrets-required:
         description: >-
           Fail at the start of plan and apply if the TERRAFORM_SECRETS secret is empty, instead
@@ -120,8 +133,7 @@ jobs:
     name: Migrate | ${{ matrix.environment }}
     needs: detect
     if: inputs.command == 'apply' && needs.detect.outputs.migrate_any == 'true'
-    # The release image is arm64, so it runs natively here.
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ inputs.migrate-runs-on }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.detect.outputs.migrate_matrix) }}
@@ -144,6 +156,7 @@ jobs:
           aws-region: ${{ vars.STATE_REGION }}
           secret-id: ${{ vars.MIGRATE_SECRET_ID }}
           ecr-repository-uri: ${{ vars.ECR_REPOSITORY_URI }}
+          migrate-command: ${{ inputs.migrate-command }}
 
   terraform:
     name: ${{ inputs.command == 'plan' && format('Plan | {0}', matrix.environment) || format('Apply | {0}', matrix.environment) }}

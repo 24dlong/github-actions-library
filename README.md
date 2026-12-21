@@ -1170,13 +1170,13 @@ and applied before the new image takes traffic:
 2. **Request deployment** (`release.yml`, `deployment-pr` input `copy-from-tfvars`) copies
    `migration_revision` from `terraform.tfvars` at that sha into `deployed.json` as `migration`.
 3. **Deploy** (`deploy.yml`): when `deployed.json` has a `migration`, the `migrate` job runs first
-   (`actions/terraform/migrate`, on `ubuntu-24.04-arm`, because it
+   (`actions/terraform/migrate`, on `migrate-runs-on`, default `ubuntu-24.04-arm`, because it
    runs the arm64 release image) and the apply waits for it. A failed migration blocks the
    apply. A plan never migrates.
 4. **Roll back** (`deployed-e2e.yml`, `application/rollback`): the rollback pull request sets
    `image_tag` and `migration_revision` back together. The database is not downgraded.
 
-The application owns what `python -m app.platform.migrate upgrade --target <revision>` does. The contract
+The application owns what `<migrate-command> upgrade --target <revision>` does. The contract
 (see [ARCHITECTURE.md](ARCHITECTURE.md#release-migrations)): only move forward; do nothing, and
 succeed, when the database is already ahead of the image; fail without touching the database
 when the target is not the image's own head; be safe to run again; print no secrets.
