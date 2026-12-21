@@ -33,15 +33,6 @@ inputs:
   ecr-aws-role-to-assume:
     description: ARN of the AWS IAM role allowed to push to the ECR repository.
     required: true
-  migration-head-command:
-    description: >-
-      Command that prints the image's database migration head, run in the pushed image
-      (for example `python -m app.platform.migrate head`). A non-empty result is set as
-      `migration_revision` next to `image_tag` in the infra pull request, so the schema
-      target is reviewed with the image and carried into deployed.json. Leave empty for an
-      application with no migrations.
-    required: false
-    default: ""
   infra-repository-owner:
     description: Owner of the infra repository. Defaults to the calling repository's owner.
     required: false
@@ -115,19 +106,23 @@ runs:
 
     - name: Read migration head
       id: migration
-      if: inputs.migration-head-command != ''
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         IMAGE: ${{ inputs.ecr-repository-uri }}:${{ steps.image.outputs.image-tag }}
-        HEAD_COMMAND: ${{ inputs.migration-head-command }}
       run: |
         set -euo pipefail
-        read -r -a command <<< "$HEAD_COMMAND"
-        # Pulled with the ECR login of the publish step; runs on the image's architecture.
-        output="$(docker run --rm "$IMAGE" "${command[@]}")"
+        # Optional `migration-head` target (Makefile contract): prints the image's database
+        # migration head on its last line, running inside the pushed image. No target, no migrations.
+        if ! make --dry-run migration-head > /dev/null 2>&1; then
+          echo "No migration-head target; this release carries no migration."
+          echo "head=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        output="$(make --no-print-directory --quiet migration-head IMAGE="$IMAGE")"
         head="$(printf '%s\n' "$output" | tail -n1 | tr -d '[:space:]')"
         if [[ -n "$head" && ! "$head" =~ ^[A-Za-z0-9_.-]+$ ]]; then
-          echo "::error::the migration head command printed something that is not a revision id"
+          echo "::error::migration-head printed something that is not a revision id"
           exit 1
         fi
         echo "Migration head of ${IMAGE}: ${head:-none}"

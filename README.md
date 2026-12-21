@@ -1162,8 +1162,9 @@ A release that changes the database schema migrates it as part of the deploy. Th
 target travels with the image, so it is written in git, reviewed in the deploy pull request
 and applied before the new image takes traffic:
 
-1. **Publish** (`application-publish.yml`, input `migration-head-command`) runs that command
-   in the pushed image (for example `python -m app.platform.migrate head`) and opens the infra
+1. **Publish** (`application-publish.yml`) runs the application's optional `make migration-head`
+   (`IMAGE` is the pushed image; it prints the head, for example by running
+   `python -m app.platform.migrate head` in that image) and opens the infra
    pull request with `image_tag` **and** `migration_revision` in one commit
    (`tfvars-bump-pr`, input `extra-variables`).
 2. **Request deployment** (`release.yml`, `deployment-pr` input `copy-from-tfvars`) copies

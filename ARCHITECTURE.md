@@ -140,6 +140,7 @@ lets one generic workflow serve many technologies.
 | `release-notes`, `metadata`, `handoff` | `expo-application-publish.yml` (inline steps) | Optional store handoff targets for Expo apps; the workflow skips or degrades without them. `release-notes` turns the GitHub release body (`RELEASE_BODY_FILE`) into store notes (`RELEASE_NOTES_FILE`); `metadata` pushes the store listing; `handoff` prints a markdown checklist for the job summary |
 | `fingerprint`, `update` | `actions/javascript/expo/fingerprint`, `expo-application-publish.yml` (`Update` job) | Optional, as a pair. `fingerprint` (`PLATFORM`, `APP_VERSION`) prints the native fingerprint, the hash a build embeds as its runtime version; it must be equal before and after prebuild and independent of `APP_VERSION`. `update` (`PLATFORM` = `ios`, `android` or `all`, `MESSAGE`) publishes an OTA update for builds with that fingerprint. Without both, every change builds natively |
 | `plan`, `apply` | Terraform actions | Plan and apply an environment (`ENV`, `INFRA_DIR`, `PLAN_FILE`, `TF_FLAGS`) |
+| `migration-head` | `actions/application/publish` | Optional. Receives `IMAGE`; prints the image's database migration head on its last line (see [Release migrations](#release-migrations)) |
 | `e2e-deployed` | `actions/application/deployed-e2e` (`deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
 
 Why `make`:
@@ -516,7 +517,7 @@ adopter: `docs/MIGRATIONS.md` in `everyones-a-critic/backend-infra`).
 
 | Step | Piece | Contract |
 | --- | --- | --- |
-| Publish | `application-publish.yml` input `migration-head-command` | A command that runs in the pushed image and prints the head revision on its last line. Empty: no migrations. |
+| Publish | `make migration-head` (optional), called by `application/publish` | Receives `IMAGE` (the pushed image reference). Runs inside that image and prints the head revision on its last line. No target: no migrations. |
 | Request | `tfvars-bump-pr` input `extra-variables` | `KEY=VALUE` lines set in the same commit as `image_tag`. An empty value sets `""`. |
 | Request | `deployment-pr` input `copy-from-tfvars` | Reads that variable at the requested sha into `deployed.json` as `migration`; omitted if empty. |
 | Deploy | `detect-deploy-targets` | Matrix entries carry `migration`; `migrate_matrix` and `migrate_any` hold only environments with one. |
