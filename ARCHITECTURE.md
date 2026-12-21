@@ -140,6 +140,7 @@ lets one generic workflow serve many technologies.
 | `release-notes`, `metadata`, `handoff` | `expo-application-publish.yml` (inline steps) | Optional store handoff targets for Expo apps; the workflow skips or degrades without them. `release-notes` turns the GitHub release body (`RELEASE_BODY_FILE`) into store notes (`RELEASE_NOTES_FILE`); `metadata` pushes the store listing; `handoff` prints a markdown checklist for the job summary |
 | `fingerprint`, `update` | `actions/javascript/expo/fingerprint`, `expo-application-publish.yml` (`Update` job) | Optional, as a pair. `fingerprint` (`PLATFORM`, `APP_VERSION`) prints the native fingerprint, the hash a build embeds as its runtime version; it must be equal before and after prebuild and independent of `APP_VERSION`. `update` (`PLATFORM` = `ios`, `android` or `all`, `MESSAGE`) publishes an OTA update for builds with that fingerprint. Without both, every change builds natively |
 | `plan`, `apply` | Terraform actions | Plan and apply an environment (`ENV`, `INFRA_DIR`, `PLAN_FILE`, `TF_FLAGS`) |
+| `migrate` | `actions/terraform/migrate` | Optional. Receives `IMAGE` (the release image) and `MIGRATION` (the revision the deploy asks for), with `MIGRATE_DATABASE_URL` in the environment; brings the database to that revision (see [Release migrations](#release-migrations)). Required only when a release carries a migration |
 | `migration-head` | `actions/application/publish` | Optional. Receives `IMAGE`; prints the image's database migration head on its last line (see [Release migrations](#release-migrations)) |
 | `e2e-deployed` | `actions/application/deployed-e2e` (`deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
 
@@ -416,7 +417,7 @@ When you change a name, search the admin repository for the old one.
   secrets it accepts, and callers map them by name. That keeps the contract visible.
 - **Release migrations are part of the deploy request, not a startup step.** The target
   revision rides with `image_tag` (`migration_revision` in `terraform.tfvars`, `migration` in
-  `deployed.json`), a `migrate` job in `deploy.yml` runs the release image's migration command
+  `deployed.json`), a `migrate` job in `deploy.yml` runs the application's `make migrate`
   before the apply, and a rollback restores both values and never downgrades. See
   [Release migrations](#release-migrations) and the decision record in the infra repository
   that owns the pipeline.
@@ -521,11 +522,11 @@ adopter: `docs/MIGRATIONS.md` in `everyones-a-critic/backend-infra`).
 | Request | `tfvars-bump-pr` input `extra-variables` | `KEY=VALUE` lines set in the same commit as `image_tag`. An empty value sets `""`. |
 | Request | `deployment-pr` input `copy-from-tfvars` | Reads that variable at the requested sha into `deployed.json` as `migration`; omitted if empty. |
 | Deploy | `detect-deploy-targets` | Matrix entries carry `migration`; `migrate_matrix` and `migrate_any` hold only environments with one. |
-| Deploy | `deploy.yml` job `migrate`, action `terraform/migrate` | Runs before the apply, same concurrency group, on `ubuntu-24.04-arm`. Needs `AWS_ROLE_ARN_MIGRATE`, `MIGRATE_SECRET_ID`, `ECR_REPOSITORY_URI`. |
+| Deploy | `deploy.yml` job `migrate`, action `terraform/migrate` | Runs before the apply, same concurrency group, on `ubuntu-24.04-arm`, from a checkout of the application at its release tag (inputs `app-repository`, `tag-prefix`). Needs `AWS_ROLE_ARN_MIGRATE`, `MIGRATE_SECRET_ID`, `ECR_REPOSITORY_URI`. |
 | Rollback | `deployed-tags`, `rollback` | The previous release's `migration_revision` is read from git history and set with the previous `image_tag`. |
 
-The application command (`<migrate-command> upgrade --target <revision>`, default
-`python -m app.platform.migrate`) must: move only forward; succeed without changes when the
+The application's `make migrate IMAGE=<image> MIGRATION=<revision>` (database URL in
+`MIGRATE_DATABASE_URL`) must: move only forward; succeed without changes when the
 database is already at the head or ahead of the image (a rollback); fail, touching nothing,
 when `<revision>` is not the image's head; be safe to run again; and print no URL or exception
 message. Migrations run before the new image takes traffic, so they must be backward

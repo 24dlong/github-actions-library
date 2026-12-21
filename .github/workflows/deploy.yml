@@ -17,8 +17,8 @@
 #
 # Schema changes: when an environment's deployed.json has a `migration` (the Alembic head
 # the release asks for, set with image_tag), `migrate` runs first, on an arm64 runner, and the
-# apply waits for it. It runs the release image's `upgrade --target <migration>`, which only
-# moves forward and skips a database that is already ahead (a rollback). It reads the
+# apply waits for it. It checks out the application at the release tag and runs its `make migrate`, which
+# only moves forward and skips a database that is already ahead (a rollback). It reads the
 # Environment variables AWS_ROLE_ARN_MIGRATE (a role that can read the migrate secret and
 # pull the image), MIGRATE_SECRET_ID and ECR_REPOSITORY_URI. A failed migration blocks the
 # apply of every environment in the run. Without `migration`, nothing changes.
@@ -59,12 +59,21 @@ on:
           Client Id of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
         type: string
-      migrate-command:
+      app-repository:
         description: >-
-          Command in the release image that supports `upgrade --target <revision>`.
+          Application repository as `owner/name`. Needed only when a release carries a migration:
+          its Makefile `migrate` target is run at the release tag. The GitHub App needs contents
+          read on it.
         required: false
         type: string
-        default: python -m app.platform.migrate
+        default: ""
+      tag-prefix:
+        description: >-
+          What the application repository's release tags have before the version (for example
+          "v"). commitizen tags with nothing.
+        required: false
+        type: string
+        default: ""
       terraform-secrets-required:
         description: >-
           Fail at the start of plan and apply if the TERRAFORM_SECRETS secret is empty, instead
@@ -150,7 +159,10 @@ jobs:
           aws-region: ${{ vars.STATE_REGION }}
           secret-id: ${{ vars.MIGRATE_SECRET_ID }}
           ecr-repository-uri: ${{ vars.ECR_REPOSITORY_URI }}
-          migrate-command: ${{ inputs.migrate-command }}
+          app-repository: ${{ inputs.app-repository }}
+          tag-prefix: ${{ inputs.tag-prefix }}
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
 
   terraform:
     name: ${{ inputs.command == 'plan' && format('Plan | {0}', matrix.environment) || format('Apply | {0}', matrix.environment) }}
