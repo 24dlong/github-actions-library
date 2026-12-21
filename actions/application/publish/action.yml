@@ -107,7 +107,6 @@ runs:
     - name: Read migration head
       id: migration
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
       env:
         IMAGE: ${{ inputs.ecr-repository-uri }}:${{ steps.image.outputs.image-tag }}
       run: |
