@@ -4,7 +4,7 @@ description: >-
   application's image. Checks out the infra repository at `ref`, reads `image_tag` from
   environments/<environment>/terraform.tfvars, assumes a role that can read the migrate
   secret and pull the image, then runs
-  `<migrate-command> upgrade --target <migration>` in the image with the secret's value as
+  `python -m app.platform.migrate upgrade --target <migration>` in the image with the secret's value as
   MIGRATE_DATABASE_URL. The application owns what that command does (the contract is in
   ARCHITECTURE.md): it must only move forward, tolerate a database that is already ahead,
   refuse a target that is not the image's own head, and print no secrets. Runs on the
@@ -36,10 +36,6 @@ inputs:
   ecr-repository-uri:
     description: ECR repository URI without a tag. The image is `<uri>:<image_tag>`.
     required: true
-  migrate-command:
-    description: Command in the image that supports `upgrade --target <revision>`.
-    required: false
-    default: python -m app.platform.migrate
 
 runs:
   using: composite
@@ -81,7 +77,6 @@ runs:
         SECRET_ID: ${{ inputs.secret-id }}
         IMAGE: ${{ inputs.ecr-repository-uri }}:${{ steps.image.outputs.tag }}
         MIGRATION: ${{ inputs.migration }}
-        MIGRATE_COMMAND: ${{ inputs.migrate-command }}
       run: |
         set -euo pipefail
 
@@ -98,7 +93,6 @@ runs:
         # Mask before it can reach any log or the environment of another step.
         echo "::add-mask::${url}"
 
-        read -r -a command <<< "$MIGRATE_COMMAND"
         echo "Migrating to ${MIGRATION} with ${IMAGE}"
         MIGRATE_DATABASE_URL="$url" docker run --rm -e MIGRATE_DATABASE_URL \
-          "$IMAGE" "${command[@]}" upgrade --target "$MIGRATION"
+          "$IMAGE" python -m app.platform.migrate upgrade --target "$MIGRATION"
