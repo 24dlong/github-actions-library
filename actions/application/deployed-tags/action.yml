@@ -13,7 +13,8 @@ inputs:
 outputs:
   matrix:
     description: >-
-      {"include":[{"environment":"<env>","image_tag":"<tag>","previous_tag":"<tag or empty>"}]},
+      {"include":[{"environment":"<env>","image_tag":"<tag>","previous_tag":"<tag or empty>",
+      "migration":"<revision or empty>","previous_migration":"<revision or empty>"}]},
       suitable for strategy.matrix.
     value: ${{ steps.targets.outputs.matrix }}
   any:
@@ -43,7 +44,8 @@ runs:
         DETECTED: ${{ steps.detect.outputs.matrix }}
       run: |
         set -euo pipefail
-        read_tag() { sed -n 's/^[[:space:]]*image_tag[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' | head -n1; }
+        read_var() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\(.*\)\".*/\1/p" | head -n1; }
+        read_tag() { read_var image_tag; }
         include='[]'
         for env_name in $(jq -r '.include[].environment' <<<"$DETECTED"); do
           tfvars="environments/${env_name}/terraform.tfvars"
@@ -52,16 +54,22 @@ runs:
             echo "::notice::${tfvars} has no image_tag, nothing is deployed. Skipping E2E for ${env_name}."
             continue
           fi
+          migration="$(read_var migration_revision < "$tfvars")"
           previous=""
+          previous_migration=""
           for commit in $(git log --format=%H -- "$tfvars"); do
-            candidate="$(git show "${commit}:${tfvars}" | read_tag)"
+            contents="$(git show "${commit}:${tfvars}")"
+            candidate="$(read_tag <<<"$contents")"
             if [ -n "$candidate" ] && [ "$candidate" != "$tag" ]; then
               previous="$candidate"
+              # The schema target that release shipped with, so a rollback restores both.
+              previous_migration="$(read_var migration_revision <<<"$contents")"
               break
             fi
           done
           include="$(jq -c --arg e "$env_name" --arg t "$tag" --arg p "$previous" \
-            '. + [{environment: $e, image_tag: $t, previous_tag: $p}]' <<<"$include")"
+            --arg m "$migration" --arg pm "$previous_migration" \
+            '. + [{environment: $e, image_tag: $t, previous_tag: $p, migration: $m, previous_migration: $pm}]' <<<"$include")"
         done
         echo "matrix=$(jq -c '{include: .}' <<<"$include")" >> "$GITHUB_OUTPUT"
         echo "any=$(jq -r 'length > 0' <<<"$include")" >> "$GITHUB_OUTPUT"

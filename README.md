@@ -1157,6 +1157,37 @@ NEON_API_KEY=napi_...
   no credentials; the deploy pull requests are opened by a GitHub App from inside the repository.
 - Existing callers are unaffected: the secret is optional.
 
+#### Release migrations
+A release that changes the database schema migrates it as part of the deploy. The schema
+target travels with the image, so it is written in git, reviewed in the deploy pull request
+and applied before the new image takes traffic:
+
+1. **Publish** (`application-publish.yml`) runs the application's optional `make migration-head`
+   (`IMAGE` is the pushed image; it prints the head, for example by running
+   `python -m app.platform.migrate head` in that image) and opens the infra
+   pull request with `image_tag` **and** `migration_revision` in one commit
+   (`tfvars-bump-pr`, input `extra-variables`).
+2. **Request deployment** (`release.yml`, `deployment-pr` input `copy-from-tfvars`) copies
+   `migration_revision` from `terraform.tfvars` at that sha into `deployed.json` as `migration`.
+3. **Deploy** (`deploy.yml`): when `deployed.json` has a `migration`, the `migrate` job runs first
+   (`actions/terraform/migrate`, on `ubuntu-24.04-arm`, because it
+   runs the arm64 release image) and the apply waits for it. It checks out the application at
+   the release tag (`app-repository`, `tag-prefix`, the same GitHub App as the deployed E2E) and
+   runs its `make migrate`. A failed migration blocks the
+   apply. A plan never migrates.
+4. **Roll back** (`deployed-e2e.yml`, `application/rollback`): the rollback pull request sets
+   `image_tag` and `migration_revision` back together. The database is not downgraded.
+
+The application owns what `make migrate IMAGE=<image> MIGRATION=<revision>` does (Alembic, Prisma, a script). The contract
+(see [ARCHITECTURE.md](ARCHITECTURE.md#release-migrations)): only move forward; do nothing, and
+succeed, when the database is already ahead of the image; fail without touching the database
+when the target is not the image's own head; be safe to run again; print no secrets.
+
+The `migrate` job reads GitHub Environment variables `AWS_ROLE_ARN_MIGRATE` (a role that can
+read the migrate secret and pull the image, nothing else), `MIGRATE_SECRET_ID` (the secret
+holding the owner role's direct URL) and `ECR_REPOSITORY_URI`. Nothing changes for a repository
+whose `deployed.json` has no `migration`.
+
 #### Terraform Plan Destroy / Apply Destroy
 Composites used by the destroy reusable workflow. Prefer calling the
 reusable workflow rather than these directly.
