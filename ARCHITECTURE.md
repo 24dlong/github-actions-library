@@ -521,7 +521,7 @@ adopter: `docs/MIGRATIONS.md` in `everyones-a-critic/backend-infra`).
 | Request | `tfvars-bump-pr` input `extra-variables` | `KEY=VALUE` lines set in the same commit as `image_tag`. An empty value sets `""`. |
 | Request | `deployment-pr` input `copy-from-tfvars` | Reads that variable at the requested sha into `deployed.json` as `migration`; omitted if empty. |
 | Deploy | `detect-deploy-targets` | Matrix entries carry `migration`; `migrate_matrix` and `migrate_any` hold only environments with one. |
-| Deploy | `deploy.yml` job `migrate`, action `terraform/migrate` | Runs before the apply, same concurrency group, on `migrate-runs-on`. Needs `AWS_ROLE_ARN_MIGRATE`, `MIGRATE_SECRET_ID`, `ECR_REPOSITORY_URI`. |
+| Deploy | `deploy.yml` job `migrate`, action `terraform/migrate` | Runs before the apply, same concurrency group, on `ubuntu-24.04-arm`. Needs `AWS_ROLE_ARN_MIGRATE`, `MIGRATE_SECRET_ID`, `ECR_REPOSITORY_URI`. |
 | Rollback | `deployed-tags`, `rollback` | The previous release's `migration_revision` is read from git history and set with the previous `image_tag`. |
 
 The application command (`<migrate-command> upgrade --target <revision>`, default

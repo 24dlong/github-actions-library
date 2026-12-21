@@ -59,13 +59,6 @@ on:
           Client Id of a GitHub App with permission to download workflow artifacts from the repository.
         required: true
         type: string
-      migrate-runs-on:
-        description: >-
-          Runner for the migrate job. It runs the release image, so it must match the image's
-          architecture.
-        required: false
-        type: string
-        default: ubuntu-24.04-arm
       migrate-command:
         description: >-
           Command in the release image that supports `upgrade --target <revision>`.
@@ -133,7 +126,8 @@ jobs:
     name: Migrate | ${{ matrix.environment }}
     needs: detect
     if: inputs.command == 'apply' && needs.detect.outputs.migrate_any == 'true'
-    runs-on: ${{ inputs.migrate-runs-on }}
+    # The release image is arm64, so it runs natively here.
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.detect.outputs.migrate_matrix) }}
