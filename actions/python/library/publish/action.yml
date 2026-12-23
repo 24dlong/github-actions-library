@@ -1,0 +1,16 @@
+name: Publish Python Library
+description: >-
+  Builds and publishes the checked-out library through its Makefile. Run
+  `actions/python/registry-auth` first. `make publish` must succeed when the
+  registry already has the version, so a failed run can be repeated.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Environment
+      run: make setup-env
+      shell: bash
+
+    - name: Publish
+      run: make publish
+      shell: bash
