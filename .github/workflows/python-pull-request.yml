@@ -28,7 +28,7 @@ jobs:
       id-token: write
       contents: read
     steps:
-      - uses: 24dlong/github-actions-library/actions/python/registry-auth@feat/python-library-workflows
+      - uses: 24dlong/github-actions-library/actions/python/registry-auth@v7
         with:
           codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
           codeartifact-aws-region: ${{ vars.AWS_REGION }}
