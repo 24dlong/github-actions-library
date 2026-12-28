@@ -1,0 +1,38 @@
+# Reusable pull request quality gate for Python repositories that use our private
+# packages (CodeArtifact). Not run in this repository: on.workflow_call only.
+#
+# Always runs `Core`: the generic quality gate (`make setup-env`, `lint`, `test`)
+# with the registry credentials exported for uv. A Python repository with no
+# private dependency and nothing to publish can use pull-request.yml instead.
+#
+# Callers name their job `Quality Gate` so the reported check is
+# `Quality Gate / Core`.
+#
+# Reads these caller repository variables:
+#   AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
+#   AWS_CODE_ARTIFACT_DOMAIN
+#
+# The caller job must grant `id-token: write` and `contents: read`.
+
+name: Python Pull Request
+
+on:
+  workflow_call:
+
+jobs:
+  core:
+    name: Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: 24dlong/github-actions-library/actions/python/registry-auth@v7
+        with:
+          codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
+          codeartifact-aws-region: ${{ vars.AWS_REGION }}
+          codeartifact-aws-role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          codeartifact-domain: ${{ vars.AWS_CODE_ARTIFACT_DOMAIN }}
+
+      - uses: 24dlong/github-actions-library/actions/quality-gate@v7

@@ -1,0 +1,41 @@
+name: Python Registry Authentication
+description: >-
+  Fetches an AWS CodeArtifact token and exports it for uv, so later steps can
+  install from and publish to a `[[tool.uv.index]]` named `codeartifact`. The
+  assumed role's credentials remain in the job environment.
+
+inputs:
+  codeartifact-aws-account-id:
+    description: AWS account ID that owns the CodeArtifact domain.
+    required: true
+  codeartifact-aws-region:
+    description: AWS region of the CodeArtifact domain.
+    required: true
+  codeartifact-aws-role-to-assume:
+    description: ARN of the AWS IAM role allowed to use the repository.
+    required: true
+  codeartifact-domain:
+    description: CodeArtifact domain name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Get CodeArtifact Token
+      id: codeartifact
+      uses: 24dlong/github-actions-library/actions/aws/codeartifact-token@v7
+      with:
+        codeartifact-aws-account-id: ${{ inputs.codeartifact-aws-account-id }}
+        codeartifact-aws-region: ${{ inputs.codeartifact-aws-region }}
+        codeartifact-aws-role-to-assume: ${{ inputs.codeartifact-aws-role-to-assume }}
+        codeartifact-domain: ${{ inputs.codeartifact-domain }}
+
+    - name: Export uv Index Credentials
+      shell: bash
+      env:
+        TOKEN: ${{ steps.codeartifact.outputs.token }}
+      run: |
+        {
+          echo "UV_INDEX_CODEARTIFACT_USERNAME=aws"
+          echo "UV_INDEX_CODEARTIFACT_PASSWORD=$TOKEN"
+        } >> "$GITHUB_ENV"

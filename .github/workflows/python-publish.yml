@@ -1,0 +1,74 @@
+# Reusable publish workflow for Python libraries (commitizen, uv, CodeArtifact).
+# Not run in this repository: on.workflow_call only.
+#
+# Bumps and tags the version with commitizen, then runs the caller's
+# `make publish`. Nothing is published when nothing was released. To retry a
+# publish that failed after its tag was pushed, pass that tag as
+# `republish-tag`: no version is bumped.
+#
+# The GitHub App must be able to bypass branch protection on the default
+# branch, push commits, and create tags.
+#
+# Reads these caller repository variables:
+#   AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
+#   AWS_CODE_ARTIFACT_DOMAIN
+#
+# The caller job must grant `contents: write` and `id-token: write`.
+
+name: Python Publish
+
+on:
+  workflow_call:
+    inputs:
+      github-app-client-id:
+        description: Client ID of the GitHub App used to push the version bump.
+        required: true
+        type: string
+      republish-tag:
+        description: Existing version tag to publish again. Empty releases the default branch.
+        required: false
+        type: string
+        default: ""
+    secrets:
+      github-app-private-key:
+        description: Private key of the GitHub App.
+        required: true
+    outputs:
+      version:
+        description: Version bumped to. Empty if nothing was released.
+        value: ${{ jobs.publish.outputs.version }}
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - id: bump
+        if: inputs.republish-tag == ''
+        uses: 24dlong/github-actions-library/actions/publish@v7
+        with:
+          github-app-client-id: ${{ inputs.github-app-client-id }}
+          github-app-private-key: ${{ secrets.github-app-private-key }}
+
+      - name: Checkout Tag
+        if: inputs.republish-tag != ''
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.republish-tag }}
+
+      - if: inputs.republish-tag != '' || steps.bump.outputs.version != ''
+        uses: 24dlong/github-actions-library/actions/python/registry-auth@v7
+        with:
+          codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
+          codeartifact-aws-region: ${{ vars.AWS_REGION }}
+          codeartifact-aws-role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          codeartifact-domain: ${{ vars.AWS_CODE_ARTIFACT_DOMAIN }}
+
+      - if: inputs.republish-tag != '' || steps.bump.outputs.version != ''
+        uses: 24dlong/github-actions-library/actions/python/library/publish@v7
