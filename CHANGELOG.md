@@ -1,3 +1,19 @@
+## 7.16.0 (2026-12-28)
+
+
+- feat: add Python library pull request and publish workflows (#139)
+- * feat: add Python library pull request and publish workflows
+- Libraries need CodeArtifact credentials and id-token permission that the
+generic workflows do not have.
+- Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+- * test: point the new action refs at this branch for the canary
+- Revert before merge.
+- Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+- * test: restore the v7 action refs after the canary
+- Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+- ---------
+- Co-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>
+
 ## 7.15.0 (2026-12-18)
 
 
