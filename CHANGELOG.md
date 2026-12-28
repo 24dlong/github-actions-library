@@ -1,3 +1,9 @@
+## 7.16.1 (2026-12-28)
+
+
+- chore(deps): update pre-commit hook commitizen-tools/commitizen to v4.20.6 (#140)
+- Co-authored-by: 24dlong-renovate[bot] <286791535+24dlong-renovate[bot]@users.noreply.github.com>
+
 ## 7.16.0 (2026-12-28)
 
 
