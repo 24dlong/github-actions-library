@@ -1,0 +1,125 @@
+name: Migrate Database
+description: >-
+  Migrates an environment's database from the release image, before Terraform swaps the
+  application's image. Checks out the infra repository at `ref`, reads `image_tag` from
+  environments/<environment>/terraform.tfvars, assumes a role that can read the migrate
+  secret and pull the image, checks out the application at the release tag, then runs the
+  application's `make migrate IMAGE=<image> MIGRATION=<revision>` with the secret's value as
+  MIGRATE_DATABASE_URL in the environment. The application owns how (Alembic, Prisma, a script):
+  the contract is in ARCHITECTURE.md. It must only move forward, tolerate a database that is
+  already ahead, refuse a target that is not the image's own head, and print no secrets. Runs
+  on the image's architecture (an arm64 runner for arm64 images). Skips, with a notice, when
+  the tfvars has no `image_tag`.
+
+inputs:
+  environment:
+    description: Environment name, matching environments/<environment>/ (e.g. "production").
+    required: true
+  ref:
+    description: Sha of the infra repository to deploy (the pinned `sha` of deployed.json).
+    required: true
+  migration:
+    description: The migration revision the deploy asks for (deployed.json `migration`).
+    required: true
+  aws-role-to-assume:
+    description: >-
+      ARN of an AWS IAM role that can read the migrate secret and pull the image from ECR,
+      and nothing else (not the apply role).
+    required: true
+  aws-region:
+    description: AWS region of the secret and the ECR repository.
+    required: false
+    default: us-east-2
+  secret-id:
+    description: ID or ARN of the Secrets Manager secret holding the owner role's direct database URL.
+    required: true
+  ecr-repository-uri:
+    description: ECR repository URI without a tag. The image is `<uri>:<image_tag>`.
+    required: true
+  app-repository:
+    description: Application repository as `owner/name`, checked out for its Makefile.
+    required: true
+  tag-prefix:
+    description: What the application repository's release tags have before the version (for example "v").
+    required: false
+    default: ""
+  github-app-client-id:
+    description: Client Id of a GitHub App installed on the application repository with contents read permission.
+    required: true
+  github-app-private-key:
+    description: Private key of that GitHub App.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Checkout Code
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+
+    - name: Resolve image tag
+      id: image
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        set -euo pipefail
+        tag="$(sed -n 's/^[[:space:]]*image_tag[[:space:]]*=[[:space:]]*"\(.*\)".*/\1/p' \
+          "environments/${ENVIRONMENT}/terraform.tfvars" | head -n1)"
+        if [ -z "$tag" ]; then
+          echo "::notice::environments/${ENVIRONMENT}/terraform.tfvars has no image_tag, so there is nothing to migrate from."
+        fi
+        echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+    - name: Configure AWS credentials (migrate role)
+      if: steps.image.outputs.tag != ''
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ inputs.aws-role-to-assume }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Login to Amazon ECR
+      if: steps.image.outputs.tag != ''
+      uses: aws-actions/amazon-ecr-login@v2
+
+    - name: Checkout application
+      if: steps.image.outputs.tag != ''
+      uses: 24dlong/github-actions-library/actions/application/checkout@v7
+      with:
+        app-repository: ${{ inputs.app-repository }}
+        ref: refs/tags/${{ inputs.tag-prefix }}${{ steps.image.outputs.tag }}
+        github-app-client-id: ${{ inputs.github-app-client-id }}
+        github-app-private-key: ${{ inputs.github-app-private-key }}
+        path: .app
+
+    - name: Migrate
+      if: steps.image.outputs.tag != ''
+      shell: bash
+      env:
+        SECRET_ID: ${{ inputs.secret-id }}
+        IMAGE: ${{ inputs.ecr-repository-uri }}:${{ steps.image.outputs.tag }}
+        MIGRATION: ${{ inputs.migration }}
+      run: |
+        set -euo pipefail
+
+        url="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" \
+          --query SecretString --output text 2>/dev/null || true)"
+        if [ -z "$url" ] || [ "$url" = "None" ]; then
+          {
+            echo "The migrate secret has no value (or cannot be read), so the database is not"
+            echo "provisioned yet or this role cannot read it. Deploy the infrastructure that"
+            echo "creates the database first, without a migration target."
+          } >&2
+          exit 1
+        fi
+        # Mask before it can reach any log or the environment of another step.
+        echo "::add-mask::${url}"
+
+        if ! make -C .app --dry-run migrate > /dev/null 2>&1; then
+          echo "::error::The application has no \`migrate\` make target, but this release asks for migration ${MIGRATION}."
+          exit 1
+        fi
+        echo "Migrating to ${MIGRATION} with ${IMAGE}"
+        # MIGRATE_DATABASE_URL reaches the target through the environment, not the command line.
+        MIGRATE_DATABASE_URL="$url" make -C .app --no-print-directory migrate \
+          IMAGE="$IMAGE" MIGRATION="$MIGRATION"

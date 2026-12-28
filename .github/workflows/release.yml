@@ -66,3 +66,5 @@ jobs:
           github-app-client-id: ${{ inputs.github-app-client-id }}
           github-app-private-key: ${{ secrets.github-app-private-key }}
           base-branch: ${{ inputs.base-branch }}
+          # The schema target set with image_tag; absent for a repo without migrations.
+          copy-from-tfvars: migration_revision

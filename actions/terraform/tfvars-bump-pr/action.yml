@@ -25,6 +25,13 @@ inputs:
   value:
     description: New string value for the variable.
     required: true
+  extra-variables:
+    description: >-
+      More variables to set in the same commit, one KEY=VALUE per line (for example
+      `migration_revision=0002`, so the release's schema target is reviewed with its image).
+      Same rules as `value`. An empty value (`KEY=`) sets the variable to "". Optional.
+    required: false
+    default: ''
   github-app-client-id:
     description: >-
       Client Id of a GitHub App installed on the target repository with
@@ -97,6 +104,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         VARIABLE: ${{ inputs.variable }}
         VALUE: ${{ inputs.value }}
+        EXTRA_VARIABLES: ${{ inputs.extra-variables }}
         BASE_BRANCH: ${{ inputs.base-branch }}
         PR_TITLE: ${{ inputs.pr-title }}
         PR_DESCRIPTION: ${{ inputs.pr-description }}
@@ -104,33 +112,46 @@ runs:
       run: |
         set -euo pipefail
 
-        if [[ ! "$VARIABLE" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
-          echo "::error::variable must be a valid Terraform identifier, got '${VARIABLE}'"
-          exit 1
-        fi
-        if [[ "$VALUE" == *'"'* || "$VALUE" == *'\'* || "$VALUE" == *$'\n'* ]]; then
-          echo "::error::value must not contain double quotes, backslashes, or newlines"
-          exit 1
-        fi
-
         TFVARS_FILE="environments/${ENVIRONMENT}/terraform.tfvars"
         if [ ! -f "$TFVARS_FILE" ]; then
           echo "::error::${TFVARS_FILE} does not exist in ${GH_REPO}@${BASE_BRANCH}"
           exit 1
         fi
 
-        # Replaces only the text after "=" so terraform fmt alignment is preserved.
-        awk '
-          BEGIN { var = ENVIRON["VARIABLE"]; val = ENVIRON["VALUE"]; done = 0 }
-          !done && $0 ~ ("^[[:space:]]*" var "[[:space:]]*=") {
-            print substr($0, 1, index($0, "=")) " \"" val "\""
-            done = 1
-            next
-          }
-          { print }
-          END { if (!done) print var " = \"" val "\"" }
-        ' "$TFVARS_FILE" > "${TFVARS_FILE}.tmp"
-        mv "${TFVARS_FILE}.tmp" "$TFVARS_FILE"
+        # Sets one string variable. Replaces only the text after "=" so terraform fmt
+        # alignment is preserved; appends the variable if it is not there yet.
+        set_variable() {
+          local name="$1" value="$2"
+          if [[ ! "$name" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+            echo "::error::variable must be a valid Terraform identifier, got '${name}'"
+            exit 1
+          fi
+          if [[ "$value" == *'"'* || "$value" == *'\'* || "$value" == *$'\n'* ]]; then
+            echo "::error::the value of ${name} must not contain double quotes, backslashes, or newlines"
+            exit 1
+          fi
+          VARIABLE="$name" VALUE="$value" awk '
+            BEGIN { var = ENVIRON["VARIABLE"]; val = ENVIRON["VALUE"]; done = 0 }
+            !done && $0 ~ ("^[[:space:]]*" var "[[:space:]]*=") {
+              print substr($0, 1, index($0, "=")) " \"" val "\""
+              done = 1
+              next
+            }
+            { print }
+            END { if (!done) print var " = \"" val "\"" }
+          ' "$TFVARS_FILE" > "${TFVARS_FILE}.tmp"
+          mv "${TFVARS_FILE}.tmp" "$TFVARS_FILE"
+        }
+
+        set_variable "$VARIABLE" "$VALUE"
+        while IFS= read -r line; do
+          [ -z "${line//[[:space:]]/}" ] && continue
+          if [[ "$line" != *=* ]]; then
+            echo "::error::extra-variables lines must be KEY=VALUE"
+            exit 1
+          fi
+          set_variable "${line%%=*}" "${line#*=}"
+        done <<< "$EXTRA_VARIABLES"
 
         if git diff --quiet -- "$TFVARS_FILE"; then
           echo "${VARIABLE} in ${TFVARS_FILE} is already ${VALUE}. Nothing to do."
@@ -140,7 +161,11 @@ runs:
           exit 0
         fi
 
-        VALUE_HASH="$(printf '%s' "$VALUE" | sha256sum | cut -c1-12)"
+        if [ -n "${EXTRA_VARIABLES//[[:space:]]/}" ]; then
+          VALUE_HASH="$(printf '%s\n%s' "$VALUE" "$EXTRA_VARIABLES" | sha256sum | cut -c1-12)"
+        else
+          VALUE_HASH="$(printf '%s' "$VALUE" | sha256sum | cut -c1-12)"
+        fi
         BRANCH_NAME="${BRANCH_PREFIX}/${ENVIRONMENT}/${VARIABLE}/${VALUE_HASH}"
 
         EXISTING_PR_NUMBER="$(gh pr list --head "$BRANCH_NAME" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
@@ -157,6 +182,11 @@ runs:
         BODY_INTRO=""
         if [ -n "$PR_DESCRIPTION" ]; then
           BODY_INTRO="${PR_DESCRIPTION}"$'\n\n'
+        fi
+
+        EXTRA_BODY=""
+        if [ -n "${EXTRA_VARIABLES//[[:space:]]/}" ]; then
+          EXTRA_BODY="Also sets:"$'\n\n'"\`\`\`"$'\n'"${EXTRA_VARIABLES}"$'\n'"\`\`\`"$'\n'
         fi
 
         RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
@@ -179,7 +209,7 @@ runs:
         \`\`\`
         ${VALUE}
         \`\`\`
-
+        ${EXTRA_BODY}
         Opened automatically by [this workflow run](${RUN_URL}) in \`${GITHUB_REPOSITORY}\` at \`${GITHUB_SHA}\`.")"
 
         PR_NUMBER="$(gh pr view "$PR_URL" --json number --jq '.number')"

@@ -25,6 +25,14 @@ inputs:
     description: Branch the deployment pull request should target.
     required: false
     default: main
+  copy-from-tfvars:
+    description: >-
+      Name of a variable in environments/<environment>/terraform.tfvars, read at the
+      requested sha and recorded in deployed.json as `migration` (for example
+      `migration_revision`, so the release's schema target is part of the reviewed
+      deploy request). Omitted from deployed.json if the variable is absent or empty.
+    required: false
+    default: ''
 
 outputs:
   pr-number:
@@ -66,6 +74,7 @@ runs:
         ENVIRONMENT: ${{ inputs.environment }}
         REF: ${{ inputs.ref }}
         BASE_BRANCH: ${{ inputs.base-branch }}
+        COPY_FROM_TFVARS: ${{ inputs.copy-from-tfvars }}
       run: |
         set -euo pipefail
 
@@ -102,13 +111,28 @@ runs:
         REQUESTED_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
         RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
+        # The schema target the release asks for, read at the requested sha (the checkout is
+        # the base branch, and the variable may have changed since).
+        MIGRATION=""
+        if [ -n "$COPY_FROM_TFVARS" ]; then
+          if [[ ! "$COPY_FROM_TFVARS" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]; then
+            echo "::error::copy-from-tfvars must be a Terraform identifier, got '${COPY_FROM_TFVARS}'"
+            exit 1
+          fi
+          MIGRATION="$(git show "${SHA}:environments/${ENVIRONMENT}/terraform.tfvars" 2>/dev/null \
+            | sed -n "s/^[[:space:]]*${COPY_FROM_TFVARS}[[:space:]]*=[[:space:]]*\"\(.*\)\".*/\1/p" | head -n1 || true)"
+        fi
+
         mkdir -p "environments/${ENVIRONMENT}"
         jq -n \
           --arg ref "$REF" \
           --arg sha "$SHA" \
           --arg requestedAt "$REQUESTED_AT" \
           --arg sourceWorkflowRunUrl "$RUN_URL" \
-          '{ref: $ref, sha: $sha, requestedAt: $requestedAt, sourceWorkflowRunUrl: $sourceWorkflowRunUrl}' \
+          --arg migration "$MIGRATION" \
+          '{ref: $ref, sha: $sha}
+            + (if $migration != "" then {migration: $migration} else {} end)
+            + {requestedAt: $requestedAt, sourceWorkflowRunUrl: $sourceWorkflowRunUrl}' \
           > "$DEPLOYED_FILE"
 
         git config user.name "github-actions[bot]"

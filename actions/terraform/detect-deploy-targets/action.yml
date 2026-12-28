@@ -12,9 +12,17 @@ inputs:
 outputs:
   matrix:
     description: >-
-      JSON object of the form {"include":[{"environment":"<env>","ref":"<sha>"},...]}
+      JSON object of the form {"include":[{"environment":"<env>","ref":"<sha>","migration":"<id or empty>"},...]}
       suitable for strategy.matrix. Include is empty when nothing matched.
     value: ${{ steps.detect.outputs.matrix }}
+  migrate_matrix:
+    description: >-
+      The same shape, holding only the environments whose deployed.json has a non-empty
+      `migration`. A job-level `if:` cannot read `matrix`, so the filter is done here.
+    value: ${{ steps.detect.outputs.migrate_matrix }}
+  migrate_any:
+    description: "true if migrate_matrix has at least one environment, otherwise false."
+    value: ${{ steps.detect.outputs.migrate_any }}
   any:
     description: "true if at least one environment deployed.json changed, otherwise false."
     value: ${{ steps.detect.outputs.any }}
@@ -80,10 +88,13 @@ runs:
             exit 1
           fi
 
+          local migration
+          migration="$(jq -r '.migration // empty' "$deployed_file")"
+
           local tmp
           tmp="$(mktemp)"
-          jq --arg environment "$env_name" --arg ref "$sha" \
-            'if any(.environment == $environment) then . else . + [{environment: $environment, ref: $ref}] end' \
+          jq --arg environment "$env_name" --arg ref "$sha" --arg migration "$migration" \
+            'if any(.environment == $environment) then . else . + [{environment: $environment, ref: $ref, migration: $migration}] end' \
             "$INCLUDE_FILE" > "$tmp"
           mv "$tmp" "$INCLUDE_FILE"
         }
@@ -100,10 +111,12 @@ runs:
 
         COUNT="$(jq 'length' "$INCLUDE_FILE")"
         MATRIX="$(jq -c '{include: .}' "$INCLUDE_FILE")"
+        MIGRATE_MATRIX="$(jq -c '{include: map(select(.migration != ""))}' "$INCLUDE_FILE")"
+        MIGRATE_COUNT="$(jq 'map(select(.migration != "")) | length' "$INCLUDE_FILE")"
 
         if [ "$COUNT" -gt 0 ]; then
           echo "Detected deploy targets:"
-          jq -r '.[] | "  - \(.environment) @ \(.ref)"' "$INCLUDE_FILE"
+          jq -r '.[] | "  - \(.environment) @ \(.ref)" + (if .migration != "" then " (migration \(.migration))" else "" end)' "$INCLUDE_FILE"
           echo "any=true" >> "$GITHUB_OUTPUT"
         else
           echo "No environments/*/deployed.json changes detected."
@@ -114,4 +127,12 @@ runs:
           echo "matrix<<EOF"
           echo "$MATRIX"
           echo "EOF"
+          echo "migrate_matrix<<EOF"
+          echo "$MIGRATE_MATRIX"
+          echo "EOF"
         } >> "$GITHUB_OUTPUT"
+        if [ "$MIGRATE_COUNT" -gt 0 ]; then
+          echo "migrate_any=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "migrate_any=false" >> "$GITHUB_OUTPUT"
+        fi

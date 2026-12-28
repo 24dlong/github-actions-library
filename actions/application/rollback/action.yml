@@ -15,6 +15,14 @@ inputs:
     description: Tag to roll back to. Empty opens no pull request.
     required: false
     default: ""
+  migration:
+    description: The migration_revision of the release that failed. Empty if it had none.
+    required: false
+    default: ""
+  previous-migration:
+    description: The migration_revision the previous release shipped with. Empty if it had none.
+    required: false
+    default: ""
   github-app-client-id:
     description: Client Id of a GitHub App with contents and pull request write on this repository.
     required: true
@@ -52,6 +60,9 @@ runs:
         repository: ${{ github.event.repository.name }}
         environment: ${{ inputs.environment }}
         value: ${{ inputs.previous-tag }}
+        # Both values back together. The database is never downgraded: the older image sees a
+        # database ahead of it and migrates nothing. An empty value clears the variable.
+        extra-variables: ${{ (inputs.migration != '' || inputs.previous-migration != '') && format('migration_revision={0}', inputs.previous-migration) || '' }}
         branch-prefix: fix
         pr-title: "fix(deploy): roll back ${{ inputs.environment }} to ${{ inputs.previous-tag }}"
         pr-description: >-
