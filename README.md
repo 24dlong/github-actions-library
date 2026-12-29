@@ -71,7 +71,7 @@ here names its jobs `Core`, `Expo` and `Visual Tests`, and callers name their jo
 | `Quality Gate / Core` | always (every pull request workflow, `python-pull-request.yml` included) |
 | `Quality Gate / Expo` | `javascript-pull-request.yml` with `expo-working-directory` set |
 | `Quality Gate / Visual Tests` | `javascript-pull-request.yml` with `visual-tests: true` |
-| `Quality Gate / Container E2E` | `pull-request.yml` or `javascript-pull-request.yml` with `container-e2e: true` |
+| `Quality Gate / Container E2E` | `pull-request.yml`, `python-pull-request.yml` or `javascript-pull-request.yml` with `container-e2e: true` |
 
 ```yaml
 jobs:
@@ -266,13 +266,18 @@ jobs:
 Variables: `ECR_REPOSITORY_URI`, `AWS_ROLE_ARN_ECR_PUSH`, `INFRA_REPOSITORY_OWNER`,
 `INFRA_REPOSITORY_NAME` and, at repository level, `GH_WORKFLOWS_APP_CLIENT_ID`.
 
+An image that installs from CodeArtifact also needs `AWS_CODE_ARTIFACT_DOMAIN` (which turns
+it on), `AWS_CODE_ARTIFACT_ACCOUNT_ID`, `AWS_REGION` and `AWS_ROLE_TO_ASSUME`. The build
+receives the token as the `codeartifact_token` BuildKit secret.
+
 #### Deployed E2E
-Post-deploy gate for GitOps-deployed applications. Call it after the deploy job
+Post-deploy gate for GitOps-deployed applications, one workflow per stack:
+`javascript-deployed-e2e.yml` and `python-deployed-e2e.yml`. Call it after the deploy job
 (`needs:`). For each environment whose `deployed.json` changed it checks out the
 application repository at `<tag-prefix><image_tag>` (the `image_tag` in
-`environments/<env>/terraform.tfvars`), installs it (`make setup-env install`, with a
-CodeArtifact login first when configured) and runs `make e2e-deployed` against the live site.
-It reports `Targets` and `Deployed E2E | <environment>`.
+`environments/<env>/terraform.tfvars`), sets it up with a CodeArtifact sign-in
+(`actions/javascript/setup` or `actions/python/setup`) and runs `make e2e-deployed` against
+the live site. It reports `Targets` and `Deployed E2E | <environment>`.
 
 ```yaml
 # .github/workflows/merge-deploy.yml
@@ -287,7 +292,7 @@ jobs:
       id-token: write
       contents: read
       pull-requests: read
-    uses: 24dlong/github-actions-library/.github/workflows/deployed-e2e.yml@v7
+    uses: 24dlong/github-actions-library/.github/workflows/javascript-deployed-e2e.yml@v7 # or python-deployed-e2e.yml
     with:
       app-repository: my-org/my-app
       tag-prefix: v
@@ -298,23 +303,22 @@ jobs:
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
 ```
 
-An application that needs no CodeArtifact and no test user grants only `contents: read` and
-`pull-requests: read`, passes neither `E2E_PASSWORD` nor, if its tags are the plain version,
-`tag-prefix`.
+Repository variables: `AWS_CODE_ARTIFACT_ACCOUNT_ID`, `AWS_REGION`, `AWS_ROLE_TO_ASSUME`
+and `AWS_CODE_ARTIFACT_DOMAIN`; JavaScript also needs `AWS_CODE_ARTIFACT_REPOSITORY` and
+`REGISTRY_NAMESPACE`. An application with no test user passes no `E2E_PASSWORD`, and one
+whose tags are the plain version passes no `tag-prefix`.
 
 Per GitHub Environment `<env>`: variable `BASE_URL` and, if the tests sign in, variable `E2E_USERNAME` and
 secret `E2E_PASSWORD` (a dedicated, pre-provisioned test user; create them by hand).
 The caller must pass `E2E_PASSWORD` by name as shown: the job selects the Environment, so
 its value comes from there, but without the pass-through the secret resolves to an empty
-string. CodeArtifact is used when the
-repository variable `AWS_CODE_ARTIFACT_DOMAIN` is set; the
-CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
+string. The CodeArtifact role in `AWS_ROLE_TO_ASSUME` must trust the caller repository's `<env>`
 Environment, and the GitHub App must be installed on both repositories (contents read on
 the application; contents and pull request write on the caller).
 
 `make e2e-deployed` receives `BASE_URL`, `E2E_USERNAME` and `E2E_PASSWORD` and must
 install its own tooling (for example browsers). If the tests fail, the job fails with a
-`ROLLBACK NEEDED` annotation, uploads the Playwright report, and opens a pull request
+`ROLLBACK NEEDED` annotation, uploads the report (the Playwright report for JavaScript), and opens a pull request
 (`actions/terraform/tfvars-bump-pr`) setting `image_tag` back to its previous different
 value in the tfvars history. The rollback PR has its own title
 (`fix(deploy): roll back <env> to <tag>`), a `ROLLBACK:` description and a `fix/`
@@ -643,6 +647,11 @@ jobs:
       id-token: write
     uses: 24dlong/github-actions-library/.github/workflows/python-pull-request.yml@v7
 ```
+
+An application that installs from the registry uses the same workflow with
+`container-e2e: true`, which adds `Quality Gate / Container E2E`: `make e2e-container` on
+an arm64 runner with the registry credentials exported. It also sets the variables under
+Application Publish and Deployed E2E. Libraries leave it off.
 
 ```yaml
 # .github/workflows/merge.yml

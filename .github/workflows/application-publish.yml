@@ -17,6 +17,11 @@
 #   ECR_REPOSITORY_URI, AWS_ROLE_ARN_ECR_PUSH, INFRA_REPOSITORY_OWNER,
 #   INFRA_REPOSITORY_NAME, GH_WORKFLOWS_APP_CLIENT_ID (repository level)
 #
+# An image that installs from CodeArtifact also needs AWS_CODE_ARTIFACT_DOMAIN,
+# AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION and AWS_ROLE_TO_ASSUME. Setting the
+# domain turns it on: the build gets the token as the `codeartifact_token`
+# BuildKit secret, and the role must trust the Environment.
+#
 # The caller job must grant `contents: write` and `id-token: write`.
 #
 # JavaScript applications use javascript-application-publish.yml.
@@ -95,6 +100,12 @@ jobs:
           environment: ${{ inputs.environment }}
           github-app-client-id: ${{ vars.GH_WORKFLOWS_APP_CLIENT_ID }}
           github-app-private-key: ${{ secrets.github-app-private-key }}
+          codeartifact-domain: ${{ vars.AWS_CODE_ARTIFACT_DOMAIN }}
+          codeartifact-aws-account-id: ${{ vars.AWS_CODE_ARTIFACT_ACCOUNT_ID }}
+          codeartifact-aws-region: ${{ vars.AWS_REGION }}
+          codeartifact-aws-role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
+          codeartifact-repository: ${{ vars.AWS_CODE_ARTIFACT_REPOSITORY }}
+          codeartifact-registry-namespace: ${{ vars.REGISTRY_NAMESPACE }}
 
       - uses: 24dlong/github-actions-library/actions/github/release@v7
         with:

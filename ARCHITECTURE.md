@@ -140,7 +140,7 @@ lets one generic workflow serve many technologies.
 | `release-notes`, `metadata`, `handoff` | `expo-application-publish.yml` (inline steps) | Optional store handoff targets for Expo apps; the workflow skips or degrades without them. `release-notes` turns the GitHub release body (`RELEASE_BODY_FILE`) into store notes (`RELEASE_NOTES_FILE`); `metadata` pushes the store listing; `handoff` prints a markdown checklist for the job summary |
 | `fingerprint`, `update` | `actions/javascript/expo/fingerprint`, `expo-application-publish.yml` (`Update` job) | Optional, as a pair. `fingerprint` (`PLATFORM`, `APP_VERSION`) prints the native fingerprint, the hash a build embeds as its runtime version; it must be equal before and after prebuild and independent of `APP_VERSION`. `update` (`PLATFORM` = `ios`, `android` or `all`, `MESSAGE`) publishes an OTA update for builds with that fingerprint. Without both, every change builds natively |
 | `plan`, `apply` | Terraform actions | Plan and apply an environment (`ENV`, `INFRA_DIR`, `PLAN_FILE`, `TF_FLAGS`) |
-| `e2e-deployed` | `actions/application/deployed-e2e` (`deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
+| `e2e-deployed` | `actions/application/run-deployed-e2e` (`javascript-deployed-e2e.yml`, `python-deployed-e2e.yml`) | Run the end-to-end suite against the live app. Receives `BASE_URL`, `E2E_USERNAME`, `E2E_PASSWORD`. Non-zero exit means roll back. The target installs its own tooling (for example browsers) |
 
 Why `make`:
 
@@ -196,10 +196,11 @@ Two firm rules:
 2. **Do not grow a workflow with flags for every stack.** If you are about to add the
    third stack-specific boolean to a generic workflow, create a stack workflow instead.
 
-One exception: `deployed-e2e.yml` serves JavaScript applications too. They differ only
-in how the test run installs and signs in, while the gate and rollback are identical, so
-CodeArtifact is switched on by a repository variable and the test job takes the caller's
-permissions instead of declaring its own.
+Deployed E2E follows the same rule: `javascript-deployed-e2e.yml` and
+`python-deployed-e2e.yml` differ only in the action that sets the application up. What
+they share stays in actions (`application/deployed-tags`, `application/checkout`,
+`application/run-deployed-e2e`, `application/rollback`); only the job graph is repeated,
+because `uses:` cannot be dynamic.
 
 Before creating a new workflow, check whether the real need is only a `make` target. Most
 "we need a different workflow" requests are.

@@ -1,13 +1,13 @@
-# Reusable post-deploy end-to-end gate for applications deployed by GitOps (see
-# deploy.yml) whose checks run through make. Not run in this repository:
-# on.workflow_call only.
+# Reusable post-deploy end-to-end gate for JavaScript applications deployed by
+# GitOps (see deploy.yml) whose checks run through make. Not run in this
+# repository: on.workflow_call only.
 #
 # Call it with `needs: <the deploy job>` so it only runs after a successful
 # apply. For each environment whose environments/<env>/deployed.json changed it
 # reads that environment's `image_tag` from environments/<env>/terraform.tfvars,
-# checks out the application repository at tag `<tag-prefix><image_tag>`, and
-# runs `make setup-env install` and `make e2e-deployed` (BASE_URL) against the
-# live service. Environments with no `image_tag` are skipped.
+# and actions/javascript/deployed-e2e checks out the application at tag
+# `<tag-prefix><image_tag>`, sets it up and runs `make e2e-deployed` (BASE_URL)
+# against the live service. Environments with no `image_tag` are skipped.
 #
 # A failing test run fails the job and opens a pull request that sets
 # `image_tag` back to its previous value. A failure before the tests opens none.
@@ -15,24 +15,22 @@
 # Reports these checks: `<caller job> / Targets` and
 # `<caller job> / Deployed E2E | <environment>`.
 #
+# Reads these caller repository variables:
+#   AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
+#   AWS_CODE_ARTIFACT_DOMAIN, AWS_CODE_ARTIFACT_REPOSITORY, REGISTRY_NAMESPACE
+#
 # Reads the GitHub Environment `<env>` values (create them by hand): variable
 # BASE_URL and, if the tests sign in, variable E2E_USERNAME and secret
 # E2E_PASSWORD. The caller must pass E2E_PASSWORD by name
 # (`E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}`), or it resolves empty.
 # The GitHub App must be installed on the caller repository (contents and pull
-# request write) and on the application repository (contents read).
+# request write) and on the application repository (contents read). The
+# CodeArtifact role must trust the caller repository's `<env>` Environment.
 #
-# Applications that install from CodeArtifact also need these caller repository
-# variables: AWS_CODE_ARTIFACT_ACCOUNT_ID, AWS_REGION, AWS_ROLE_TO_ASSUME,
-# AWS_CODE_ARTIFACT_DOMAIN, AWS_CODE_ARTIFACT_REPOSITORY, REGISTRY_NAMESPACE.
-# Setting AWS_CODE_ARTIFACT_DOMAIN is what turns CodeArtifact on, and the role
-# must trust the caller repository's `<env>` Environment.
-#
-# The caller job must grant `contents: read` and `pull-requests: read`, plus
-# `id-token: write` for CodeArtifact. The test job declares no permissions of
-# its own, so that only callers that need `id-token` have to grant it.
+# The caller job must grant `contents: read`, `pull-requests: read` and
+# `id-token: write`.
 
-name: Deployed E2E
+name: JavaScript Deployed E2E
 
 on:
   workflow_call:
@@ -86,6 +84,9 @@ jobs:
     if: needs.targets.outputs.any == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
@@ -96,7 +97,7 @@ jobs:
     steps:
       - name: Run Deployed E2E
         id: e2e
-        uses: 24dlong/github-actions-library/actions/application/deployed-e2e@v7
+        uses: 24dlong/github-actions-library/actions/javascript/deployed-e2e@v7
         with:
           app-repository: ${{ inputs.app-repository }}
           ref: refs/tags/${{ inputs.tag-prefix }}${{ matrix.image_tag }}

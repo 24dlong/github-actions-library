@@ -1,0 +1,90 @@
+name: Python Deployed E2E
+description: >-
+  Checks out a Python application at a release tag, sets it up
+  (actions/python/setup) and runs its end-to-end suite against a live
+  deployment (actions/application/run-deployed-e2e). A failure in checkout or
+  setup fails the action; a failing test run only sets `outcome`. The caller job
+  must grant `id-token: write`.
+
+inputs:
+  app-repository:
+    description: Application repository as `owner/name`.
+    required: true
+  ref:
+    description: Tag (or other ref) of the application repository to check out.
+    required: true
+  base-url:
+    description: URL of the live application, exported as BASE_URL.
+    required: true
+  github-app-client-id:
+    description: >-
+      Client Id of a GitHub App installed on the application repository with
+      contents read permission.
+    required: true
+  github-app-private-key:
+    description: Private key of the GitHub App.
+    required: true
+  e2e-username:
+    description: Username of the dedicated E2E test user, exported as E2E_USERNAME.
+    required: false
+    default: ""
+  e2e-password:
+    description: Password of the dedicated E2E test user, exported as E2E_PASSWORD.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the report artifact uploaded when the tests fail.
+    required: false
+    default: deployed-e2e-playwright-report
+  report-path:
+    description: >-
+      Report to upload when the tests fail, relative to the repository root.
+      Nothing is uploaded if it is empty or does not exist.
+    required: false
+    default: ""
+  codeartifact-aws-account-id:
+    description: AWS account ID that owns the CodeArtifact domain.
+    required: true
+  codeartifact-aws-region:
+    description: AWS region of the CodeArtifact domain.
+    required: true
+  codeartifact-aws-role-to-assume:
+    description: ARN of the AWS IAM role allowed to read from CodeArtifact.
+    required: true
+  codeartifact-domain:
+    description: CodeArtifact domain name.
+    required: true
+
+outputs:
+  outcome:
+    description: "`success` or `failure` of the `make e2e-deployed` step itself."
+    value: ${{ steps.e2e.outputs.outcome }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout Application
+      uses: 24dlong/github-actions-library/actions/application/checkout@v7
+      with:
+        app-repository: ${{ inputs.app-repository }}
+        ref: ${{ inputs.ref }}
+        github-app-client-id: ${{ inputs.github-app-client-id }}
+        github-app-private-key: ${{ inputs.github-app-private-key }}
+
+    - name: Setup Application
+      uses: 24dlong/github-actions-library/actions/python/setup@v7
+      with:
+        codeartifact-aws-account-id: ${{ inputs.codeartifact-aws-account-id }}
+        codeartifact-aws-region: ${{ inputs.codeartifact-aws-region }}
+        codeartifact-aws-role-to-assume: ${{ inputs.codeartifact-aws-role-to-assume }}
+        codeartifact-domain: ${{ inputs.codeartifact-domain }}
+
+    - name: Run Deployed E2E
+      id: e2e
+      uses: 24dlong/github-actions-library/actions/application/run-deployed-e2e@v7
+      with:
+        base-url: ${{ inputs.base-url }}
+        e2e-username: ${{ inputs.e2e-username }}
+        e2e-password: ${{ inputs.e2e-password }}
+        report-name: ${{ inputs.report-name }}
+        report-path: ${{ inputs.report-path }}

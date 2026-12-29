@@ -1,0 +1,58 @@
+name: Run Deployed E2E
+description: >-
+  Runs `make e2e-deployed` against a live deployment and uploads a report when it
+  fails. Check out and set up the application first. A failing test run does NOT
+  fail this action: it sets the `outcome` output to `failure` and the caller
+  decides what to do.
+
+inputs:
+  base-url:
+    description: URL of the live application, exported as BASE_URL.
+    required: true
+  e2e-username:
+    description: Username of the dedicated E2E test user, exported as E2E_USERNAME.
+    required: false
+    default: ""
+  e2e-password:
+    description: Password of the dedicated E2E test user, exported as E2E_PASSWORD.
+    required: false
+    default: ""
+  report-name:
+    description: Name of the report artifact uploaded when the tests fail.
+    required: false
+    default: deployed-e2e-playwright-report
+  report-path:
+    description: >-
+      Report to upload when the tests fail, relative to the repository root.
+      Empty uploads nothing, as does a path that does not exist.
+    required: false
+    default: ""
+
+outputs:
+  outcome:
+    description: "`success` or `failure` of the `make e2e-deployed` step itself."
+    value: ${{ steps.e2e.outcome }}
+
+runs:
+  using: composite
+  steps:
+    # No retries and no skipping. `continue-on-error` keeps the action green so
+    # that `outcome` resolves; the caller must fail on `failure`.
+    - name: Run Deployed E2E
+      id: e2e
+      continue-on-error: true
+      run: make e2e-deployed
+      shell: bash
+      env:
+        BASE_URL: ${{ inputs.base-url }}
+        E2E_USERNAME: ${{ inputs.e2e-username }}
+        E2E_PASSWORD: ${{ inputs.e2e-password }}
+
+    - name: Upload Report
+      if: steps.e2e.outcome == 'failure' && inputs.report-path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.report-name }}
+        path: ${{ inputs.report-path }}
+        if-no-files-found: ignore
+        retention-days: 14

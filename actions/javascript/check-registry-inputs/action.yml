@@ -1,0 +1,32 @@
+name: Check JavaScript Registry Inputs
+description: >-
+  Fails when the CodeArtifact repository or npm scope is missing, which an npm
+  install needs. Run it before actions/application/publish, which is shared with
+  stacks that need neither.
+
+inputs:
+  codeartifact-repository:
+    description: CodeArtifact repository name.
+    required: true
+  codeartifact-registry-namespace:
+    description: npm scope served by CodeArtifact (e.g. "@my-org").
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # GitHub does not enforce `required` on a composite action's inputs.
+    - name: Check Registry Inputs
+      shell: bash
+      env:
+        CA_REPOSITORY: ${{ inputs.codeartifact-repository }}
+        CA_NAMESPACE: ${{ inputs.codeartifact-registry-namespace }}
+      run: |
+        set -euo pipefail
+        missing=()
+        [[ -n "$CA_REPOSITORY" ]] || missing+=(codeartifact-repository)
+        [[ -n "$CA_NAMESPACE" ]] || missing+=(codeartifact-registry-namespace)
+        if (( ${#missing[@]} )); then
+          echo "::error::A JavaScript image build needs: ${missing[*]}"
+          exit 1
+        fi
