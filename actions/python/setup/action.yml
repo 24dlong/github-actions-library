@@ -1,0 +1,33 @@
+name: Setup Python Environment
+description: >-
+  Sets up a checked-out Python project: signs uv in to CodeArtifact
+  (actions/python/registry-auth), then `make setup-env install`.
+
+inputs:
+  codeartifact-aws-account-id:
+    description: AWS account ID that owns the CodeArtifact domain.
+    required: true
+  codeartifact-aws-region:
+    description: AWS region of the CodeArtifact domain.
+    required: true
+  codeartifact-aws-role-to-assume:
+    description: ARN of the AWS IAM role allowed to read from CodeArtifact.
+    required: true
+  codeartifact-domain:
+    description: CodeArtifact domain name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Authenticate Python Registry
+      uses: 24dlong/github-actions-library/actions/python/registry-auth@v7
+      with:
+        codeartifact-aws-account-id: ${{ inputs.codeartifact-aws-account-id }}
+        codeartifact-aws-region: ${{ inputs.codeartifact-aws-region }}
+        codeartifact-aws-role-to-assume: ${{ inputs.codeartifact-aws-role-to-assume }}
+        codeartifact-domain: ${{ inputs.codeartifact-domain }}
+
+    - name: Setup and Install
+      run: make setup-env install
+      shell: bash

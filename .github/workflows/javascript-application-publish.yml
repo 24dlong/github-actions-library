@@ -120,6 +120,11 @@ jobs:
       id-token: write
       contents: read
     steps:
+      - uses: 24dlong/github-actions-library/actions/javascript/check-registry-inputs@v7
+        with:
+          codeartifact-repository: ${{ vars.AWS_CODE_ARTIFACT_REPOSITORY }}
+          codeartifact-registry-namespace: ${{ vars.REGISTRY_NAMESPACE }}
+
       - uses: 24dlong/github-actions-library/actions/application/publish@v7
         with:
           version: ${{ needs.release.outputs.version }}
