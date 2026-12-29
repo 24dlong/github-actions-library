@@ -1,3 +1,16 @@
+## 7.17.0 (2026-12-29)
+
+
+- feat: support applications that install Python packages from CodeArtifact (#142)
+- The Python pull request workflow gains an optional Container E2E job and the
+application publish workflow passes the registry token to the image build.
+The JavaScript application publish checks its npm registry variables itself.
+Deployed E2E gains javascript-deployed-e2e.yml and python-deployed-e2e.yml, each
+with its own action, a shared actions/application/run-deployed-e2e and a new
+actions/python/setup. deployed-e2e.yml and
+actions/application/deployed-e2e are removed.
+- Co-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>
+
 ## 7.16.1 (2026-12-28)
 
 
