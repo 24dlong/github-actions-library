@@ -98,11 +98,12 @@ runs:
         fi
       shell: bash
 
-    - name: Select Xcode
+    # The runner image's default Xcode. The major version comes from the
+    # runner label, which Renovate can bump.
+    - name: Show tool versions
       if: inputs.platform == 'ios'
       run: |
         set -euo pipefail
-        sudo xcode-select -s /Applications/Xcode_26.4.1.app
         xcodebuild -version
         pod --version
         fastlane --version
