@@ -450,7 +450,7 @@ The CodeArtifact role and the ECR push role must both trust the
 `expo-application-publish.yml` builds an Expo app on the runner (`eas build --local` via
 the spoke's `make package`) and optionally submits it (`make submit`). It is separate
 from JavaScript Application Publish: different runners, secrets and job graph. iOS runs
-on `macos-26` with Xcode 26.4.1 selected. Android runs on `ubuntu-26.04` with Temurin 17.
+on `xcode-27` with the image's default Xcode. Android runs on `ubuntu-26.04` with Temurin 17.
 Android `timeout-minutes` is 45; iOS is 60.
 
 The spoke's app Makefile must provide:

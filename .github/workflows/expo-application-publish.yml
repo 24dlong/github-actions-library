@@ -4,8 +4,8 @@
 # Jobs: Detect (acts only when `paths` changed since the last release whose
 # mobile work was attached, or when forced), Fingerprint (per platform: native
 # fingerprint changed, so build; unchanged, so ship an OTA update), Notes
-# (store-facing release notes), Android on ubuntu-26.04, iOS on macos-26 with
-# Xcode 26.4.1, Update (publishes the OTA update on Ubuntu), then Submissions
+# (store-facing release notes), Android on ubuntu-26.04, iOS on xcode-27 with
+# the image's default Xcode, Update (publishes the OTA update on Ubuntu), then Submissions
 # (waits on Ubuntu for the stores to accept the queued submissions; the build
 # jobs never wait), Release (attaches the builds, fingerprints, update records
 # and notes to the GitHub release), Metadata (optional App Store listing push
@@ -276,7 +276,7 @@ jobs:
       always() && !cancelled() && needs.detect.outputs.build == 'true'
       && contains(inputs.platforms, 'ios')
       && (needs.fingerprint.result != 'success' || contains(needs.fingerprint.outputs.build-platforms, 'ios'))
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     environment: ${{ inputs.environment }}
     permissions:
