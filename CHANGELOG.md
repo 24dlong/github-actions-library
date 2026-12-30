@@ -1,3 +1,13 @@
+## 7.18.0 (2026-12-30)
+
+
+- feat: build Expo iOS apps with Xcode 27 (#143)
+- Apple requires the iOS 27 SDK for uploads from April 2027. Run the iOS job
+on the xcode-27 runner and use the image's default Xcode instead of
+selecting Xcode 26.4.1 by path, so Renovate can track the major version
+through the runner label.
+- Co-authored-by: Claude Sonnet 5.6 <noreply@anthropic.com>
+
 ## 7.17.0 (2026-12-29)
 
 
